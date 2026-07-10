@@ -8,9 +8,9 @@ from google.cloud import bigquery, secretmanager
 # CONFIGURATION
 # ============================================================
 
-PROJECT_ID = "onepiece-pipeline"
-DIALOGUES_TABLE = "onepiece-pipeline.onepiece.dialogues"
-SPEAKERS_TABLE = "onepiece-pipeline.onepiece.speakers"
+PROJECT_ID = "YOUR_PROJECT_ID"
+DIALOGUES_TABLE = "YOUR_PROJECT_ID.onepiece.dialogues"
+SPEAKERS_TABLE = "YOUR_PROJECT_ID.onepiece.speakers"
 SECRET_NAME = (
     "projects/YOUR_PROJECT_ID/secrets/anthropic-api-key/versions/latest"
 )

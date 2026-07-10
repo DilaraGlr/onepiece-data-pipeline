@@ -1,7 +1,7 @@
 variable "project_id" {
   description = "L'identifiant du projet Google Cloud"
   type        = string
-  default     = "onepiece-pipeline"
+  default     = "YOUR_PROJECT_ID"
 }
 
 variable "project_number" {
@@ -19,7 +19,7 @@ variable "region" {
 variable "chapter_limit" {
   description = "Nombre de chapitres à scraper (0 = tous)"
   type        = string
-  default     = "0"
+  default     = "3"
 }
 
 variable "image_tag" {
@@ -31,6 +31,7 @@ variable "image_tag" {
 variable "billing_account_id" {
   description = "ID du compte de facturation Google Cloud (format: 012345-6789AB-CDEF01)"
   type        = string
+  default     = "BILLING_ACCOUNT_REDACTED"
   # Trouvez votre Billing Account ID ici :
   # https://console.cloud.google.com/billing
   # Ou via CLI : gcloud billing accounts list

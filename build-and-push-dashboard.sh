@@ -1,7 +1,7 @@
 set -e
 
 # Configuration
-PROJECT_ID="onepiece-pipeline"
+PROJECT_ID="YOUR_PROJECT_ID"
 REGION="europe-west1"
 REPOSITORY="onepiece-repo"
 IMAGE_NAME="dashboard"

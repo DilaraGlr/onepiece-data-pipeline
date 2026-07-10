@@ -13,8 +13,8 @@ from google.cloud import bigquery
 
 BASE_URL = "YOUR_SOURCE_URL"
 MANGA_URL = f"{BASE_URL}/manga/one-piece/"
-PROJECT_ID = "onepiece-pipeline"
-TABLE_REF = "onepiece-pipeline.onepiece.chapters"
+PROJECT_ID = "YOUR_PROJECT_ID"
+TABLE_REF = "YOUR_PROJECT_ID.onepiece.chapters"
 
 HEADERS = {
     "User-Agent": (

@@ -11,10 +11,10 @@ from google.cloud import bigquery, storage, vision
 # CONFIGURATION
 # ============================================================
 
-PROJECT_ID = "onepiece-pipeline"
-TABLE_REF = "onepiece-pipeline.onepiece.chapters"
-DIALOGUES_TABLE = "onepiece-pipeline.onepiece.dialogues"
-BUCKET_NAME = "onepiece-manga-images"
+PROJECT_ID = "YOUR_PROJECT_ID"
+TABLE_REF = "YOUR_PROJECT_ID.onepiece.chapters"
+DIALOGUES_TABLE = "YOUR_PROJECT_ID.onepiece.dialogues"
+BUCKET_NAME = "YOUR_IMAGES_BUCKET"
 
 HEADERS = {
     "User-Agent": (
