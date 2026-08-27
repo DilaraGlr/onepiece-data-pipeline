@@ -1,7 +1,0 @@
-{
-  "warehouse": "bigquery",
-  "defaultProject": "YOUR_PROJECT_ID",
-  "defaultDataset": "onepiece",
-  "defaultLocation": "EU",
-  "assertionSchema": "dataform_assertions"
-}
