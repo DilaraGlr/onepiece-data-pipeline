@@ -70,15 +70,40 @@ def get_last_chapter_from_bq():
     print("\n🔍 Vérification du dernier chapitre dans BigQuery...")
 
     client = bigquery.Client(project=PROJECT_ID)
+
+    # Récupérer le dernier chapitre (par chapter_number, pas par scraped_at)
     query = f"""
         SELECT MAX(chapter_number) as last_chapter
         FROM `{TABLE_REF}`
     """
     result = client.query(query).result()
     row = list(result)[0]
-
     last = row.last_chapter if row.last_chapter else 0
+
     print(f"✅ Dernier chapitre connu : #{last}")
+
+    # Récupérer la date du chapitre le plus récent (par chapter_number DESC)
+    query_freshness = f"""
+        SELECT chapter_number, scraped_at
+        FROM `{TABLE_REF}`
+        ORDER BY chapter_number DESC
+        LIMIT 1
+    """
+    result_freshness = client.query(query_freshness).result()
+    freshness_row = list(result_freshness)[0] if result_freshness.total_rows > 0 else None
+
+    if freshness_row and freshness_row.scraped_at:
+        days_since_last = (datetime.now(timezone.utc) - freshness_row.scraped_at).days
+        if days_since_last > 21:
+            # Log structuré pour métrique Cloud Monitoring
+            print(json.dumps({
+                "severity": "WARNING",
+                "event": "data_freshness_stale",
+                "last_chapter_number": freshness_row.chapter_number,
+                "last_scraped_at": freshness_row.scraped_at.isoformat()
+            }))
+            print(f"⚠️  ATTENTION : Dernier chapitre ({freshness_row.chapter_number}) ingéré il y a {days_since_last} jours")
+
     return int(last)
 
 

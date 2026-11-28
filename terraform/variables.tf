@@ -19,7 +19,7 @@ variable "region" {
 variable "chapter_limit" {
   description = "Nombre de chapitres à scraper (0 = tous)"
   type        = string
-  default     = "3"
+  default     = "0"
 }
 
 variable "image_tag" {

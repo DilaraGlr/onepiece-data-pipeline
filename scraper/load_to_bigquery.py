@@ -117,7 +117,12 @@ def load_to_bigquery(chapters):
 
     merge_query = f"""
     MERGE `{TABLE_REF}` T
-    USING `{STAGING_TABLE_REF}` S
+    USING (
+      SELECT *
+      FROM `{STAGING_TABLE_REF}`
+      WHERE TRUE
+      QUALIFY ROW_NUMBER() OVER (PARTITION BY chapter_number ORDER BY scraped_at DESC) = 1
+    ) S
     ON T.chapter_number = S.chapter_number
     WHEN MATCHED THEN
       UPDATE SET

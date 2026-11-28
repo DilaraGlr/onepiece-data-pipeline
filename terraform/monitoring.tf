@@ -1061,6 +1061,90 @@ resource "google_monitoring_alert_policy" "iam_privilege_escalation" {
   }
 }
 
+# ============================================================
+# LOG-BASED METRIC - DATA FRESHNESS STALE
+# ============================================================
+# Détecte quand aucun nouveau chapitre n'a été ingéré depuis 21+ jours
+# Se base sur les logs structurés JSON émis par scraper.py
+
+resource "google_logging_metric" "data_freshness_stale" {
+  name   = "data_freshness_stale"
+  filter = <<-EOT
+    resource.type="cloud_run_job"
+    resource.labels.job_name="onepiece-scraper-job"
+    jsonPayload.event="data_freshness_stale"
+    severity="WARNING"
+  EOT
+
+  metric_descriptor {
+    metric_kind  = "DELTA"
+    value_type   = "INT64"
+    unit         = "1"
+    display_name = "Data Freshness Stale Events"
+  }
+}
+
+# ============================================================
+# ALERTING POLICY - DATA FRESHNESS
+# ============================================================
+# Alerte si aucun nouveau chapitre n'a été ingéré depuis 21 jours
+
+resource "google_monitoring_alert_policy" "data_freshness" {
+  display_name = "One Piece - Data Freshness Alert"
+  combiner     = "OR"
+  enabled      = true
+
+  conditions {
+    display_name = "Aucun nouveau chapitre depuis 21+ jours"
+
+    condition_threshold {
+      filter          = "resource.type=\"cloud_run_job\" AND metric.type=\"logging.googleapis.com/user/data_freshness_stale\""
+      duration        = "0s"
+      comparison      = "COMPARISON_GT"
+      threshold_value = 0
+
+      aggregations {
+        alignment_period   = "60s"
+        per_series_aligner = "ALIGN_RATE"
+      }
+    }
+  }
+
+  notification_channels = [
+    google_monitoring_notification_channel.email.id
+  ]
+
+  alert_strategy {
+    auto_close = "604800s" # 7 jours
+  }
+
+  documentation {
+    content = <<-EOT
+    ## Alerte : Fraîcheur des données One Piece
+
+    Aucun nouveau chapitre One Piece n'a été ingéré dans BigQuery depuis plus de 21 jours.
+
+    **Causes possibles :**
+    1. Le manga est en pause (Weekly Shōnen Jump break)
+    2. Le scraper échoue silencieusement
+    3. YOUR_SOURCE_URL a changé sa structure HTML
+    4. Le Cloud Scheduler n'a pas déclenché le workflow
+
+    **Actions à prendre :**
+    1. Vérifier si One Piece est en pause officielle (Shōnen Jump break)
+    2. Vérifier manuellement YOUR_SOURCE_URLmanga/one-piece/
+    3. Consulter les logs du scraper dans Cloud Logging
+    4. Vérifier les exécutions du Cloud Workflow : https://console.cloud.google.com/workflows
+    5. Lancer manuellement le workflow si nécessaire
+
+    **Liens utiles :**
+    - [Cloud Logging](https://console.cloud.google.com/logs?project=YOUR_PROJECT_ID)
+    - [Cloud Workflows](https://console.cloud.google.com/workflows?project=YOUR_PROJECT_ID)
+    - [BigQuery - onepiece.chapters](https://console.cloud.google.com/bigquery?project=YOUR_PROJECT_ID&ws=!1m5!1m4!4m3!1sYOUR_PROJECT_ID!2sonepiece!3schapters)
+    EOT
+  }
+}
+
 output "log_metric_iam_escalation" {
   description = "Nom de la métrique log-based pour les escalades de privilèges IAM"
   value       = google_logging_metric.iam_privilege_escalation.name
@@ -1069,4 +1153,14 @@ output "log_metric_iam_escalation" {
 output "alert_policy_iam_escalation" {
   description = "ID de la policy d'alerte pour les escalades de privilèges IAM"
   value       = google_monitoring_alert_policy.iam_privilege_escalation.id
+}
+
+output "log_metric_data_freshness" {
+  description = "Nom de la métrique log-based pour la fraîcheur des données"
+  value       = google_logging_metric.data_freshness_stale.name
+}
+
+output "alert_policy_data_freshness" {
+  description = "ID de la policy d'alerte pour la fraîcheur des données"
+  value       = google_monitoring_alert_policy.data_freshness.id
 }

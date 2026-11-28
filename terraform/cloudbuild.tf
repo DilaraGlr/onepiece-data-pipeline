@@ -267,23 +267,72 @@ resource "google_project_iam_member" "cloudbuild_logging" {
   member  = "serviceAccount:${google_service_account.cloudbuild.email}"
 }
 
+# Nécessaire pour : écrire les logs des étapes Cloud Build dans Cloud Logging
+# Permet au SA Cloud Build d'écrire les logs de terraform apply, docker build, etc.
+# Sans ce rôle, les logs ne sont pas accessibles et le debugging est impossible
+resource "google_project_iam_member" "cloudbuild_log_writer" {
+  project = var.project_id
+  role    = "roles/logging.logWriter"
+  member  = "serviceAccount:${google_service_account.cloudbuild.email}"
+}
+
 # ============================================================
 # SERVICE ACCOUNTS - CRÉATION
 # ============================================================
-# Nécessaire pour : terraform apply sur google_service_account (scheduler, workflow,
-# job_data, job_nlp, dashboard, budget_killer)
-# Permet de créer et gérer les service accounts du projet
-# CONDITION IAM : Restreint aux service accounts avec le préfixe "sa-" (convention du projet)
-resource "google_project_iam_member" "cloudbuild_serviceaccount_admin" {
-  project = var.project_id
-  role    = "roles/iam.serviceAccountAdmin"
-  member  = "serviceAccount:${google_service_account.cloudbuild.email}"
+# Nécessaire pour : terraform apply sur google_service_account et leurs bindings IAM
+# Permet à Cloud Build de créer et gérer UNIQUEMENT les service accounts du pipeline One Piece
+# MOINDRE PRIVILÈGE : Accorde admin sur chaque SA individuellement (pas au niveau projet)
+#
+# IMPORTANT : La CRÉATION d'un NOUVEAU service account nécessite une permission
+# au niveau projet (iam.serviceAccounts.create). Si vous ajoutez un nouveau SA,
+# exécutez cette commande en local UNE SEULE FOIS :
+#   gcloud projects add-iam-policy-binding YOUR_PROJECT_ID \
+#     --member="serviceAccount:sa-cloudbuild@YOUR_PROJECT_ID.iam.gserviceaccount.com" \
+#     --role="roles/iam.serviceAccountCreator" \
+#     --condition=None
+# Puis révoquez cette permission immédiatement après le terraform apply.
 
-  condition {
-    title       = "Only manage onepiece service accounts"
-    description = "Restreint la gestion aux service accounts avec préfixe sa-"
-    expression  = "resource.name.startsWith('projects/${var.project_id}/serviceAccounts/sa-')"
+locals {
+  # Service accounts d'exécution (nécessitent actAs pour Cloud Run/Functions)
+  execution_service_accounts = {
+    scheduler      = google_service_account.scheduler.name
+    workflow       = google_service_account.workflow.name
+    job_scraper    = google_service_account.job_scraper.name
+    job_ocr        = google_service_account.job_ocr.name
+    job_nlp        = google_service_account.job_nlp.name
+    dashboard      = google_service_account.dashboard.name
+    budget_killer  = google_service_account.budget_killer.name
   }
+
+  # Service accounts de gestion (pas besoin d'actAs)
+  management_service_accounts = {
+    dataform   = google_service_account.dataform.name
+  }
+}
+
+# roles/iam.serviceAccountAdmin par SA (lecture, modification, delete, setIamPolicy)
+resource "google_service_account_iam_member" "cloudbuild_admin" {
+  for_each = merge(local.execution_service_accounts, local.management_service_accounts)
+
+  service_account_id = each.value
+  role               = "roles/iam.serviceAccountAdmin"
+  member             = "serviceAccount:${google_service_account.cloudbuild.email}"
+}
+
+# roles/iam.serviceAccountUser par SA d'exécution (actAs pour Cloud Run/Functions)
+resource "google_service_account_iam_member" "cloudbuild_user" {
+  for_each = local.execution_service_accounts
+
+  service_account_id = each.value
+  role               = "roles/iam.serviceAccountUser"
+  member             = "serviceAccount:${google_service_account.cloudbuild.email}"
+}
+
+# roles/iam.serviceAccountViewer sur sa-cloudbuild lui-même (lecture seule)
+resource "google_service_account_iam_member" "cloudbuild_self_viewer" {
+  service_account_id = google_service_account.cloudbuild.name
+  role               = "roles/iam.serviceAccountViewer"
+  member             = "serviceAccount:${google_service_account.cloudbuild.email}"
 }
 
 # ============================================================

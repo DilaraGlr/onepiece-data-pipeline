@@ -17,6 +17,7 @@ from utils import retry_with_backoff
 PROJECT_ID = "YOUR_PROJECT_ID"
 DIALOGUES_TABLE = "YOUR_PROJECT_ID.onepiece.dialogues"
 SPEAKERS_TABLE = "YOUR_PROJECT_ID.onepiece.speakers"
+SPEAKERS_STAGING_TABLE = "YOUR_PROJECT_ID.onepiece.speakers_staging"
 FAILED_PAGES_TABLE = "YOUR_PROJECT_ID.onepiece.failed_pages"
 SECRET_NAME = (
     "projects/YOUR_PROJECT_ID/secrets/anthropic-api-key/versions/latest"
@@ -49,6 +50,67 @@ def create_speakers_table_if_not_exists(client):
     table = bigquery.Table(SPEAKERS_TABLE, schema=schema)
     client.create_table(table, exists_ok=True)
     print("✅ Table speakers prête")
+
+
+def create_speakers_staging_table_if_not_exists(client):
+    """Crée la staging table speakers_staging si elle n'existe pas."""
+    schema = [
+        bigquery.SchemaField("chapter_number", "INTEGER", mode="REQUIRED"),
+        bigquery.SchemaField("page_number", "INTEGER", mode="REQUIRED"),
+        bigquery.SchemaField("speaker", "STRING", mode="REQUIRED"),
+        bigquery.SchemaField("phrase", "STRING", mode="REQUIRED"),
+        bigquery.SchemaField("luffy_says_it", "BOOLEAN", mode="REQUIRED"),
+        bigquery.SchemaField("about_luffy", "BOOLEAN", mode="REQUIRED"),
+    ]
+
+    table = bigquery.Table(SPEAKERS_STAGING_TABLE, schema=schema)
+
+    try:
+        client.get_table(SPEAKERS_STAGING_TABLE)
+    except Exception:
+        client.create_table(table)
+        print(f"✅ Table staging {SPEAKERS_STAGING_TABLE} créée")
+
+
+def load_speakers_via_merge(client, rows):
+    """Charge les speakers via staging table + MERGE pour éviter doublons."""
+    print(f"  📦 Chargement de {len(rows)} lignes via staging + MERGE...")
+
+    # Étape 1 : Charger dans staging (TRUNCATE pour vider avant)
+    job_config = bigquery.LoadJobConfig(
+        write_disposition=bigquery.WriteDisposition.WRITE_TRUNCATE,
+        source_format=bigquery.SourceFormat.NEWLINE_DELIMITED_JSON,
+    )
+    job = client.load_table_from_json(rows, SPEAKERS_STAGING_TABLE, job_config=job_config)
+    job.result()
+    print(f"  ✅ Staging table chargée ({len(rows)} lignes)")
+
+    # Étape 2 : MERGE dédupliqué vers table finale
+    merge_query = f"""
+    MERGE `{SPEAKERS_TABLE}` T
+    USING (
+      SELECT *
+      FROM `{SPEAKERS_STAGING_TABLE}`
+      WHERE TRUE
+      QUALIFY ROW_NUMBER() OVER (
+        PARTITION BY chapter_number, page_number, speaker, phrase
+        ORDER BY chapter_number
+      ) = 1
+    ) S
+    ON T.chapter_number = S.chapter_number
+       AND T.page_number = S.page_number
+       AND T.speaker = S.speaker
+       AND T.phrase = S.phrase
+    WHEN NOT MATCHED THEN
+      INSERT (chapter_number, page_number, speaker, phrase, luffy_says_it, about_luffy)
+      VALUES (S.chapter_number, S.page_number, S.speaker, S.phrase, S.luffy_says_it, S.about_luffy)
+    """
+    merge_job = client.query(merge_query)
+    merge_job.result()
+
+    stats = merge_job._properties.get('statistics', {}).get('query', {}).get('dmlStats', {})
+    inserted = stats.get('insertedRowCount', 0)
+    print(f"  ✅ MERGE terminé : {inserted} nouvelles mentions insérées")
 
 
 # ============================================================
@@ -204,6 +266,7 @@ def main():
         bq_client = bigquery.Client(project=PROJECT_ID)
 
         create_speakers_table_if_not_exists(bq_client)
+        create_speakers_staging_table_if_not_exists(bq_client)
 
         processed = get_processed_pages(bq_client)
         pages = get_relevant_pages(bq_client)
@@ -256,43 +319,10 @@ def main():
 
             time.sleep(0.3)
 
-        # Charger toutes les lignes en batch avec un load job (gratuit et optimisé pour batch)
+        # Charger toutes les lignes via staging + MERGE (évite les doublons)
         if rows:
-            print(f"\n📦 Chargement de {len(rows)} lignes via load job...")
-
-            # Écrire les données dans un fichier temporaire (newline-delimited JSON)
-            with tempfile.NamedTemporaryFile(mode='w', suffix='.json', delete=False) as f:
-                for row in rows:
-                    f.write(json.dumps(row) + '\n')
-                temp_file = f.name
-
-            try:
-                # Configurer le load job
-                job_config = bigquery.LoadJobConfig(
-                    source_format=bigquery.SourceFormat.NEWLINE_DELIMITED_JSON,
-                    write_disposition=bigquery.WriteDisposition.WRITE_APPEND,
-                )
-
-                # Charger depuis le fichier temporaire
-                with open(temp_file, 'rb') as source_file:
-                    job = bq_client.load_table_from_file(
-                        source_file,
-                        SPEAKERS_TABLE,
-                        job_config=job_config
-                    )
-
-                # Attendre que le job se termine
-                job.result()
-                print(f"  ✅ {len(rows)} lignes chargées avec succès")
-                records_processed = len(rows)
-
-            except Exception as e:
-                error_msg = f"Erreur lors du chargement BigQuery : {e}"
-                print(f"  ❌ {error_msg}")
-                raise Exception(error_msg)
-            finally:
-                # Nettoyer le fichier temporaire
-                os.unlink(temp_file)
+            load_speakers_via_merge(bq_client, rows)
+            records_processed = len(rows)
 
         # Insérer toutes les erreurs dans la dead-letter table
         if failed_pages_records:
