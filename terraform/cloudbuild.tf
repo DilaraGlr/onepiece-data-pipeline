@@ -277,6 +277,32 @@ resource "google_project_iam_member" "cloudbuild_log_writer" {
 }
 
 # ============================================================
+# SERVICE USAGE & IAM ROLES
+# ============================================================
+# Nécessaire pour : terraform refresh sur les ressources Storage Buckets et custom IAM roles
+# CONTEXTE : user_project_override = true dans provider.tf envoie les requêtes API avec
+# le projet comme quota project, nécessitant serviceusage.services.use pour vérifier
+# que l'API est activée. Terraform refresh lit TOUTES les ressources du state, même
+# celles non modifiées (google_storage_bucket.manga_images, google_storage_bucket.functions_source,
+# google_project_iam_custom_role.secretmanager_metadata_manager).
+resource "google_project_iam_member" "cloudbuild_service_usage" {
+  project = var.project_id
+  role    = "roles/serviceusage.serviceUsageConsumer"
+  member  = "serviceAccount:${google_service_account.cloudbuild.email}"
+}
+
+# Nécessaire pour : terraform refresh sur google_project_iam_custom_role.secretmanager_metadata_manager
+# Permet à Cloud Build de lire les custom IAM roles (iam.roles.get)
+# LIMITATION : roles/iam.roleViewer est en lecture seule. Toute modification du custom role
+# secretmanager_metadata_manager (ajout/retrait de permissions) doit être appliquée EN LOCAL
+# avec un compte ayant roles/iam.roleAdmin, puis committée. Cloud Build ne peut que lire.
+resource "google_project_iam_member" "cloudbuild_role_viewer" {
+  project = var.project_id
+  role    = "roles/iam.roleViewer"
+  member  = "serviceAccount:${google_service_account.cloudbuild.email}"
+}
+
+# ============================================================
 # SERVICE ACCOUNTS - CRÉATION
 # ============================================================
 # Nécessaire pour : terraform apply sur google_service_account et leurs bindings IAM
