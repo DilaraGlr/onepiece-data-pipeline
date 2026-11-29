@@ -1094,6 +1094,8 @@ resource "google_monitoring_alert_policy" "data_freshness" {
   combiner     = "OR"
   enabled      = true
 
+  depends_on = [google_logging_metric.data_freshness_stale]
+
   conditions {
     display_name = "Aucun nouveau chapitre depuis 21+ jours"
 
