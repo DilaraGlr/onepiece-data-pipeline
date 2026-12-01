@@ -29,10 +29,6 @@ provider "google-beta" {
   billing_project       = var.project_id
 }
 
-# ============================================================
-# BIGQUERY
-# ============================================================
-
 resource "google_bigquery_dataset" "onepiece" {
   dataset_id = "onepiece"
   location   = "EU"
@@ -53,12 +49,6 @@ resource "google_bigquery_dataset" "pipeline_logs" {
   description = "Dataset pour stocker les logs des Cloud Run jobs du pipeline"
 }
 
-# ============================================================
-# TABLE CHAPTERS - MÉTADONNÉES DES CHAPITRES SCRAPÉS
-# ============================================================
-# Pas de partitioning/clustering : volumétrie trop faible (~1200 lignes
-# pour 1172 chapitres publiés à ce jour) pour justifier la complexité.
-# À revoir si la table dépasse plusieurs millions de lignes ou plusieurs Go.
 resource "google_bigquery_table" "chapters" {
   dataset_id          = google_bigquery_dataset.onepiece.dataset_id
   table_id            = "chapters"
@@ -87,13 +77,11 @@ resource "google_bigquery_table" "dialogues" {
     app = "onepiece"
   }
 
-  # Partitioning par jour sur processed_at
   time_partitioning {
     type  = "DAY"
     field = "processed_at"
   }
 
-  # Clustering sur chapter_number pour optimiser les requêtes
   clustering = ["chapter_number"]
 
   schema = jsonencode([
@@ -106,12 +94,6 @@ resource "google_bigquery_table" "dialogues" {
   ])
 }
 
-# ============================================================
-# TABLE SPEAKERS - MENTIONS "ROI DES PIRATES" PAR LOCUTEUR
-# ============================================================
-# Pas de partitioning/clustering : volumétrie très faible (~300 lignes
-# pour quelques centaines de mentions à ce jour) pour justifier la complexité.
-# À revoir si la table dépasse plusieurs millions de lignes ou plusieurs Go.
 resource "google_bigquery_table" "speakers" {
   dataset_id          = google_bigquery_dataset.onepiece.dataset_id
   table_id            = "speakers"
@@ -134,7 +116,7 @@ resource "google_bigquery_table" "speakers" {
 resource "google_bigquery_table" "failed_pages" {
   dataset_id          = google_bigquery_dataset.onepiece.dataset_id
   table_id            = "failed_pages"
-  deletion_protection = true  # Dead-letter table : données critiques pour debugging
+  deletion_protection = true
 
   labels = {
     app = "onepiece"
@@ -151,10 +133,6 @@ resource "google_bigquery_table" "failed_pages" {
   ])
 }
 
-# ============================================================
-# GOOGLE CLOUD STORAGE
-# ============================================================
-
 resource "google_storage_bucket" "manga_images" {
   name          = "YOUR_IMAGES_BUCKET"
   location      = var.region
@@ -168,7 +146,6 @@ resource "google_storage_bucket" "manga_images" {
     enabled = true
   }
 
-  # Optimisation des coûts : transition automatique vers des classes de stockage moins chères
   lifecycle_rule {
     condition {
       age = 30
@@ -190,10 +167,6 @@ resource "google_storage_bucket" "manga_images" {
   }
 }
 
-# ============================================================
-# SECRET MANAGER
-# ============================================================
-
 resource "google_secret_manager_secret" "anthropic_api_key" {
   secret_id = "anthropic-api-key"
 
@@ -210,19 +183,11 @@ resource "google_secret_manager_secret" "gemini_api_key" {
   }
 }
 
-# ============================================================
-# ARTIFACT REGISTRY
-# ============================================================
-
 resource "google_artifact_registry_repository" "onepiece_repo" {
   location      = var.region
   repository_id = "onepiece-repo"
   format        = "DOCKER"
 }
-
-# ============================================================
-# CLOUD RUN JOBS
-# ============================================================
 
 resource "google_cloud_run_v2_job" "scraper" {
   name     = "onepiece-scraper-job"
@@ -234,10 +199,6 @@ resource "google_cloud_run_v2_job" "scraper" {
 
   template {
     template {
-      # Service account dédié pour le scraper
-      # Ce compte a UNIQUEMENT les permissions pour :
-      # - Écrire dans BigQuery (table chapters)
-      # - Écrire dans GCS (bucket manga_images)
       service_account = google_service_account.job_scraper.email
 
       containers {
@@ -268,10 +229,6 @@ resource "google_cloud_run_v2_job" "ocr" {
 
   template {
     template {
-      # Service account dédié pour l'OCR
-      # Ce compte a UNIQUEMENT les permissions pour :
-      # - Lire/écrire dans GCS (bucket manga_images)
-      # - Écrire dans BigQuery (table dialogues)
       service_account = google_service_account.job_ocr.email
 
       containers {
@@ -297,12 +254,6 @@ resource "google_cloud_run_v2_job" "nlp" {
 
   template {
     template {
-      # Service account dédié UNIQUEMENT pour le pipeline NLP
-      # Permissions plus restreintes que job_data :
-      # - Lit BigQuery (table dialogues)
-      # - Écrit BigQuery (table speakers)
-      # - Lit le secret Anthropic (Claude API)
-      # MAIS N'A PAS accès au GCS (pas besoin!)
       service_account = google_service_account.job_nlp.email
 
       containers {
@@ -313,10 +264,6 @@ resource "google_cloud_run_v2_job" "nlp" {
   }
 }
 
-# ============================================================
-# CLOUD RUN SERVICE (Dashboard)
-# ============================================================
-
 resource "google_cloud_run_v2_service" "dashboard" {
   name     = "onepiece-dashboard"
   location = var.region
@@ -326,15 +273,6 @@ resource "google_cloud_run_v2_service" "dashboard" {
   }
 
   template {
-    # Service account LECTURE SEULE pour le dashboard
-    # Permissions minimales :
-    # - bigquery.dataViewer → Peut UNIQUEMENT LIRE les données
-    # - bigquery.user → Peut lancer des requêtes SELECT
-    # NE PEUT PAS :
-    # - Modifier les données (INSERT/UPDATE/DELETE bloqués)
-    # - Accéder aux secrets
-    # - Écrire dans GCS
-    # C'est le compte le plus restrictif de tous!
     service_account = google_service_account.dashboard.email
 
     containers {
@@ -364,15 +302,6 @@ resource "google_cloud_run_v2_service" "dashboard" {
   }
 }
 
-# Restreindre l'accès au dashboard à un utilisateur nominatif
-# ÉVOLUTION DE LA SÉCURITÉ :
-# - allUsers (accès public anonyme) → REJETÉ : trop ouvert, n'importe qui peut accéder
-# - allAuthenticatedUsers → REJETÉ : autorise n'importe quel compte Google au monde,
-#   pas seulement les comptes autorisés du projet
-# - user:EMAIL (accès nominatif) → CHOISI : seul cet utilisateur spécifique peut invoquer
-#   le service Cloud Run
-# ALTERNATIVE : Pour autoriser plusieurs personnes, utiliser group:team@example.com
-# (nécessite un Google Group configuré dans Google Workspace ou Cloud Identity)
 resource "google_cloud_run_service_iam_member" "dashboard_restricted" {
   location = google_cloud_run_v2_service.dashboard.location
   service  = google_cloud_run_v2_service.dashboard.name
@@ -380,25 +309,15 @@ resource "google_cloud_run_service_iam_member" "dashboard_restricted" {
   member   = "user:guler.dilara2000@gmail.com"
 }
 
-# ============================================================
-# CLOUD SCHEDULER
-# ============================================================
-
 resource "google_cloud_scheduler_job" "weekly" {
   name     = "onepiece-scheduler"
-  schedule = "0 9 * * 1" # Tous les lundis à 9h00
+  schedule = "0 9 * * 1"
   region   = var.region
 
   http_target {
     http_method = "POST"
     uri         = "https://workflowexecutions.googleapis.com/v1/projects/${var.project_id}/locations/${var.region}/workflows/onepiece-workflow/executions"
 
-    # Service account dédié pour le scheduler
-    # Permissions minimales :
-    # - workflows.invoker → Peut UNIQUEMENT déclencher le workflow
-    # NE PEUT PAS lancer directement les jobs Cloud Run
-    # NE PEUT PAS accéder aux données
-    # C'est juste un "réveil" qui déclenche le workflow
     oauth_token {
       service_account_email = google_service_account.scheduler.email
     }

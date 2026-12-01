@@ -7,10 +7,6 @@ from google.cloud import bigquery
 from google.oauth2 import service_account
 from google.auth import default
 
-# ============================================================
-# CONFIGURATION
-# ============================================================
-
 PROJECT_ID = "YOUR_PROJECT_ID"
 DATASET_ID = "onepiece"
 TABLE_ID = "chapters"
@@ -19,10 +15,8 @@ SPEAKERS_REF = f"{PROJECT_ID}.{DATASET_ID}.speakers"
 CHAPTER_STATS_REF = f"{PROJECT_ID}.{DATASET_ID}.chapter_stats"
 LUFFY_STATS_REF = f"{PROJECT_ID}.{DATASET_ID}.luffy_stats"
 
-# Détecter l'environnement
 IS_CLOUD_RUN = os.getenv("K_SERVICE") is not None
 
-# Palette
 OR        = "#E9A84C"
 OR_PALE   = "#F4C87A"
 TEAL      = "#0A774D"
@@ -34,7 +28,6 @@ CIEL      = "#1B4F7A"
 FOND      = "#070E1C"
 TEXTE     = "#D4B896"
 
-# Arcs narratifs One Piece
 ARCS = [
     {"nom": "East Blue",         "debut": 1,    "fin": 100,  "saga": "East Blue"},
     {"nom": "Arabasta",          "debut": 101,  "fin": 216,  "saga": "Grand Line"},
@@ -55,10 +48,6 @@ SAGA_COLORS = {
     "New World": OR,
 }
 
-
-# ============================================================
-# STYLE
-# ============================================================
 
 def apply_style():
     st.markdown(f"""
@@ -171,39 +160,18 @@ def apply_style():
     """, unsafe_allow_html=True)
 
 
-# ============================================================
-# DONNÉES
-# ============================================================
-
 def query_with_cost_estimation(client, query_text, description="Query"):
-    """
-    Exécute une requête BigQuery avec estimation du volume scanné (dry run).
-
-    IMPORTANT COÛT :
-    - Le dry run (dry_run=True) est 100% GRATUIT selon Google Cloud
-      (https://cloud.google.com/bigquery/docs/samples/bigquery-query-dry-run)
-    - Seule la vraie requête (deuxième appel) est facturée normalement
-    - Aucun risque de double facturation
-
-    Retourne le job de requête BigQuery standard.
-    Stocke l'estimation dans st.session_state pour affichage sidebar.
-    """
-    # Dry run pour estimer le coût sans exécuter ni facturer (GRATUIT)
     dry_run_config = bigquery.QueryJobConfig(
         dry_run=True,
         use_query_cache=False
     )
     dry_run_job = client.query(query_text, job_config=dry_run_config)
 
-    # Récupérer les bytes estimés
     bytes_processed = dry_run_job.total_bytes_processed
     mb_processed = bytes_processed / (1024 * 1024)
 
-    # Logger pour debug
     print(f"[DRY RUN] {description}: {mb_processed:.2f} MB estimés")
 
-    # Stocker dans session state pour affichage sidebar
-    # (limite à 20 dernières entrées pour éviter fuite mémoire théorique)
     if "query_costs" not in st.session_state:
         st.session_state.query_costs = []
     st.session_state.query_costs.append({
@@ -212,20 +180,11 @@ def query_with_cost_estimation(client, query_text, description="Query"):
     })
     st.session_state.query_costs = st.session_state.query_costs[-20:]
 
-    # Exécuter la vraie requête (avec cache BigQuery normal si applicable)
-    # C'est CE CALL qui est facturé, pas le dry run ci-dessus
     return client.query(query_text)
 
 
 @st.cache_data
 def get_chapters():
-    """Lit la table brute chapters (pour scraped_at dans l'explorateur).
-
-    ATTENTION BUG CONNU : Cette table contient des doublons (ex: chapitres 1, 2, 3
-    apparaissent 3 fois suite à plusieurs runs de scraping non-idempotents).
-    L'explorateur affichera donc des lignes en double. Ce bug sera corrigé côté
-    scraper, pas ici. En attendant, chapter_stats déduplique ces données.
-    """
     if IS_CLOUD_RUN:
         credentials, _ = default()
         client = bigquery.Client(project=PROJECT_ID, credentials=credentials)
@@ -249,7 +208,6 @@ def get_chapters():
 
 @st.cache_data
 def get_chapter_stats():
-    """Lit la table agrégée chapter_stats (pré-calculée par Dataform)."""
     if IS_CLOUD_RUN:
         credentials, _ = default()
         client = bigquery.Client(project=PROJECT_ID, credentials=credentials)
@@ -283,7 +241,6 @@ def get_speakers():
         credentials, _ = default()
         client = bigquery.Client(project=PROJECT_ID, credentials=credentials)
     else:
-        # En local ou sur Streamlit Cloud, utiliser st.secrets
         credentials = service_account.Credentials.from_service_account_info(
             json.loads(st.secrets["gcp_service_account"]) if isinstance(st.secrets["gcp_service_account"], str) else dict(st.secrets["gcp_service_account"])
         )
@@ -309,7 +266,6 @@ def get_speakers():
 
 @st.cache_data
 def get_luffy_stats():
-    """Lit la table agrégée luffy_stats (pré-calculée par Dataform)."""
     if IS_CLOUD_RUN:
         credentials, _ = default()
         client = bigquery.Client(project=PROJECT_ID, credentials=credentials)
@@ -336,10 +292,6 @@ def get_luffy_stats():
     except Exception:
         return pd.DataFrame()
 
-
-# ============================================================
-# GRAPHIQUES
-# ============================================================
 
 LAYOUT = dict(
     plot_bgcolor="rgba(7,14,28,0.0)",
@@ -400,16 +352,12 @@ def chart_evolution(df):
 
 
 def chart_arcs(df):
-    """Utilise arc_name et arc_saga pré-calculés dans chapter_stats."""
-    # Compter par arc_name (déjà calculé dans chapter_stats)
     arc_counts = df.groupby('arc_name').size().reset_index(name='chapitres')
 
-    # Enrichir avec saga et label depuis ARCS (pour le hover et les couleurs)
     arc_lookup = {arc["nom"]: {"saga": arc["saga"], "label": f"{arc['debut']}–{arc['fin']}"} for arc in ARCS}
     arc_counts["saga"] = arc_counts["arc_name"].map(lambda x: arc_lookup.get(x, {}).get("saga"))
     arc_counts["label"] = arc_counts["arc_name"].map(lambda x: arc_lookup.get(x, {}).get("label"))
 
-    # Préserver l'ordre chronologique de ARCS (pas alphabétique)
     arc_order_df = pd.DataFrame({"arc_name": [arc["nom"] for arc in ARCS]})
     arc_counts = arc_order_df.merge(arc_counts, on="arc_name", how="inner")
 
@@ -417,7 +365,6 @@ def chart_arcs(df):
 
     fig = go.Figure()
 
-    # Une trace par saga pour avoir une légende propre
     for saga, color in SAGA_COLORS.items():
         mask = df_arcs["saga"] == saga
         fig.add_trace(go.Bar(
@@ -455,8 +402,6 @@ def chart_arcs(df):
 
 
 def chart_tranches(df):
-    """Utilise les données pré-agrégées de chapter_stats."""
-    # Prendre les valeurs uniques tranche + tranche_moy
     moy = df[["tranche", "tranche_moy"]].drop_duplicates().sort_values("tranche")
     moy["label"] = moy["tranche"].apply(lambda x: f"{x}–{x+99}")
     moy = moy.rename(columns={"tranche_moy": "moy"})
@@ -490,7 +435,6 @@ def chart_tranches(df):
 
 
 def chart_top10(df):
-    """Utilise le flag is_top10 de chapter_stats."""
     top = df[df["is_top10"]].copy()
     top = top.sort_values("image_count")
     top["label"] = top["chapter_number"].apply(lambda x: f"Chapitre {x}")
@@ -521,7 +465,6 @@ def chart_top10(df):
 
 
 def chart_roi_par_chapitre(df_stats):
-    """Utilise luffy_stats pré-agrégé."""
     par_chapitre = df_stats[["chapter_number", "total_mentions"]].rename(
         columns={"total_mentions": "occurrences"}
     )
@@ -544,7 +487,6 @@ def chart_roi_par_chapitre(df_stats):
 
 
 def chart_luffy_vs_autres(df_stats):
-    """Utilise luffy_stats pré-agrégé."""
     luffy = df_stats["luffy_mentions"].sum()
     autres = df_stats["about_luffy_mentions"].sum()
     reste = df_stats["other_mentions"].sum()
@@ -565,14 +507,9 @@ def chart_luffy_vs_autres(df_stats):
     st.plotly_chart(fig, use_container_width=True)
 
 
-# ============================================================
-# PROGRAMME PRINCIPAL
-# ============================================================
-
 def main():
     st.set_page_config(
         page_title="One Piece — Data Pipeline",
-        page_icon="🏴‍☠️",
         layout="wide",
     )
 
@@ -580,7 +517,7 @@ def main():
 
     with st.spinner("Navigation vers les données..."):
         df = get_chapter_stats()
-        df_chapters_raw = get_chapters()  # pour scraped_at dans l'explorateur
+        df_chapters_raw = get_chapters()
         df_luffy_stats = get_luffy_stats()
         df_speakers = get_speakers()
 
@@ -602,7 +539,6 @@ def main():
 
     st.markdown("---")
 
-    # ── Métriques — 3 colonnes ─────────────────────────────
     c1, c2, c3 = st.columns(3)
     with c1:
         st.metric("Chapitres", f"{len(df):,}")
@@ -613,12 +549,10 @@ def main():
 
     st.markdown("---")
 
-    # ── Évolution ──────────────────────────────────────────
     chart_evolution(df)
 
     st.markdown("---")
 
-    # ── Arcs narratifs + Moyenne par tranche ───────────────
     col1, col2 = st.columns(2)
     with col1:
         chart_arcs(df)
@@ -627,13 +561,11 @@ def main():
 
     st.markdown("---")
 
-    # ── Top 10 ─────────────────────────────────────────────
     chart_top10(df)
 
     st.markdown("---")
 
-    # ── Roi des Pirates ────────────────────────────────────
-    st.subheader("🏴‍☠️ Roi des Pirates")
+    st.subheader("Roi des Pirates")
 
     if df_luffy_stats.empty:
         st.info(
@@ -676,7 +608,6 @@ def main():
 
     st.markdown("---")
 
-    # ── Explorateur ────────────────────────────────────────
     st.subheader("Explorer les chapitres")
     c_min, c_max = st.columns(2)
     with c_min:
@@ -684,8 +615,6 @@ def main():
     with c_max:
         mx = st.number_input("À", 1, int(df["chapter_number"].max()), 100)
 
-    # ATTENTION : df_chapters_raw contient des doublons (bug scraper non-idempotent)
-    # donc l'explorateur affichera des lignes en double pour certains chapitres
     filtered = df_chapters_raw[
         (df_chapters_raw["chapter_number"] >= mn) &
         (df_chapters_raw["chapter_number"] <= mx)
@@ -697,10 +626,9 @@ def main():
 
     st.dataframe(filtered, use_container_width=True, hide_index=True)
 
-    # ── Coûts BigQuery ────────────────────────────────────────
     if "query_costs" in st.session_state and st.session_state.query_costs:
         with st.sidebar:
-            with st.expander("📊 Coûts BigQuery estimés", expanded=False):
+            with st.expander("Coûts BigQuery estimés", expanded=False):
                 total_mb = sum(q["mb"] for q in st.session_state.query_costs)
                 st.caption(f"**Volume total scanné :** {total_mb:.2f} MB")
                 for q in st.session_state.query_costs:

@@ -11,10 +11,6 @@ from google.cloud import bigquery, storage, vision
 
 from utils import retry_with_backoff
 
-# ============================================================
-# CONFIGURATION
-# ============================================================
-
 PROJECT_ID = "YOUR_PROJECT_ID"
 TABLE_REF = "YOUR_PROJECT_ID.onepiece.chapters"
 DIALOGUES_TABLE = "YOUR_PROJECT_ID.onepiece.dialogues"
@@ -31,10 +27,6 @@ HEADERS = {
 }
 
 
-# ============================================================
-# ÉTAPE 0 — Créer la table dialogues si elle n'existe pas
-# ============================================================
-
 def create_dialogues_table_if_not_exists(client):
     schema = [
         bigquery.SchemaField("chapter_number", "INTEGER"),
@@ -46,15 +38,10 @@ def create_dialogues_table_if_not_exists(client):
     ]
     table = bigquery.Table(DIALOGUES_TABLE, schema=schema)
     client.create_table(table, exists_ok=True)
-    print("✅ Table dialogues prête")
+    print("Table dialogues prête")
 
-
-# ============================================================
-# ÉTAPE 1 — Récupérer les chapitres déjà traités
-# ============================================================
 
 def get_processed_chapters(client):
-    """Retourne les numéros de chapitres déjà dans dialogues."""
     try:
         query = f"""
             SELECT DISTINCT chapter_number
@@ -66,10 +53,6 @@ def get_processed_chapters(client):
         return set()
 
 
-# ============================================================
-# ÉTAPE 2 — Récupérer tous les chapitres depuis BigQuery
-# ============================================================
-
 def get_all_chapters(client):
     query = f"""
         SELECT chapter_number, url
@@ -79,10 +62,6 @@ def get_all_chapters(client):
     result = client.query(query).result()
     return [(row.chapter_number, row.url) for row in result]
 
-
-# ============================================================
-# ÉTAPE 3 — Récupérer les URLs des images d'un chapitre
-# ============================================================
 
 def get_chapter_images(chapter_url):
     try:
@@ -103,23 +82,11 @@ def get_chapter_images(chapter_url):
         return images
 
     except Exception as e:
-        print(f"  ⚠️ Erreur scraping : {e}")
+        print(f"  Erreur scraping : {e}")
         return []
 
 
-# ============================================================
-# ÉTAPE 4 — Télécharger une image et l'uploader dans GCS
-# ============================================================
-
-def upload_image_to_gcs(
-    storage_client, image_url, chapter_number, page_number
-):
-    """
-    Télécharge une image et l'upload dans GCS.
-    Retourne: (gcs_path, error_message)
-    - (gcs_path, None) en cas de succès
-    - (None, error_message) en cas d'erreur
-    """
+def upload_image_to_gcs(storage_client, image_url, chapter_number, page_number):
     try:
         response = requests.get(
             image_url,
@@ -143,20 +110,11 @@ def upload_image_to_gcs(
         return (gcs_path, None)
 
     except Exception as e:
-        print(f"  ⚠️ Erreur upload GCS : {e}")
+        print(f"  Erreur upload GCS : {e}")
         return (None, f"Erreur GCS upload: {str(e)}")
 
 
-# ============================================================
-# ÉTAPE 5 — Extraire le texte via Cloud Vision OCR
-# ============================================================
-
 def extract_text_from_gcs(vision_client, gcs_path):
-    """
-    Extrait le texte d'une image dans GCS via Cloud Vision API.
-    Utilise retry avec backoff exponentiel.
-    Lève une exception en cas d'échec définitif.
-    """
     def _call_vision_api():
         gcs_uri = f"gs://{BUCKET_NAME}/{gcs_path}"
         image = vision.Image(
@@ -169,7 +127,6 @@ def extract_text_from_gcs(vision_client, gcs_path):
 
         return response
 
-    # Appel avec retry
     response = retry_with_backoff(
         _call_vision_api,
         max_retries=3,
@@ -182,12 +139,7 @@ def extract_text_from_gcs(vision_client, gcs_path):
     return ""
 
 
-# ============================================================
-# ÉCRIRE LE STATUT DU JOB DANS GCS
-# ============================================================
-
 def write_status_to_gcs(status, records_processed, records_failed, error_message=None):
-    """Écrit un fichier status.json dans GCS pour le workflow."""
     status_data = {
         "status": status,
         "records_processed": records_processed,
@@ -204,24 +156,20 @@ def write_status_to_gcs(status, records_processed, records_failed, error_message
             json.dumps(status_data, indent=2),
             content_type="application/json",
         )
-        print(f"✅ Statut écrit dans gs://{BUCKET_NAME}/_status/ocr-status.json")
+        print(f"Statut écrit dans gs://{BUCKET_NAME}/_status/ocr-status.json")
     except Exception as e:
-        print(f"⚠️  Impossible d'écrire le statut dans GCS : {e}")
+        print(f"Impossible d'écrire le statut dans GCS : {e}")
 
-
-# ============================================================
-# PROGRAMME PRINCIPAL
-# ============================================================
 
 def main():
     print("=" * 50)
-    print("🔍  One Piece — OCR Pipeline")
+    print("One Piece — OCR Pipeline")
     print("=" * 50)
 
     records_processed = 0
     records_failed = 0
     error_message = None
-    failed_pages_records = []  # Dead-letter table pour erreurs item-level
+    failed_pages_records = []
 
     try:
         limit = int(os.getenv("CHAPTER_LIMIT", "0"))
@@ -242,22 +190,21 @@ def main():
 
         if limit > 0:
             to_process = to_process[:limit]
-            print(f"\n⚙️  Mode test : {limit} chapitres seulement")
+            print(f"\nMode test : {limit} chapitres seulement")
 
         if not to_process:
-            print("\n📚 Aucun nouveau chapitre à traiter")
+            print("\nAucun nouveau chapitre à traiter")
             write_status_to_gcs("success_empty", 0, 0)
             return
 
-        print(f"\n📚 {len(to_process)} chapitres à traiter")
+        print(f"\n{len(to_process)} chapitres à traiter")
 
         for chapter_number, chapter_url in to_process:
-            print(f"\n📖 Chapitre {chapter_number}...")
+            print(f"\nChapitre {chapter_number}...")
 
             images = get_chapter_images(chapter_url)
             if not images:
-                print("  ⚠️ Aucune image trouvée, on passe")
-                # Enregistrer l'erreur chapter-level (page_number = None)
+                print("  Aucune image trouvée, on passe")
                 failed_pages_records.append({
                     "chapter_number": chapter_number,
                     "page_number": None,
@@ -271,7 +218,7 @@ def main():
 
             rows = []
             for page_number, image_url in enumerate(images, start=1):
-                print(f"  🖼️  Page {page_number}/{len(images)}...")
+                print(f"  Page {page_number}/{len(images)}...")
 
                 gcs_path, error_msg = upload_image_to_gcs(
                     storage_client,
@@ -281,7 +228,6 @@ def main():
                 )
                 if not gcs_path:
                     records_failed += 1
-                    # Enregistrer l'erreur de téléchargement/upload
                     error_type = "image_download_failed" if "HTTP" in error_msg else "gcs_upload_failed"
                     failed_pages_records.append({
                         "chapter_number": chapter_number,
@@ -294,7 +240,6 @@ def main():
                     })
                     continue
 
-                # Extraire le texte avec retry (peut lever une exception)
                 try:
                     text = extract_text_from_gcs(vision_client, gcs_path)
                 except Exception as e:
@@ -333,12 +278,11 @@ def main():
                         job_config=job_config,
                     )
                     job.result()
-                    print(f"  ✅ {len(rows)} pages chargées dans BigQuery")
+                    print(f"  {len(rows)} pages chargées dans BigQuery")
                     records_processed += len(rows)
                 except Exception as e:
-                    print(f"  ❌ Erreur BigQuery : {e}")
+                    print(f"  Erreur BigQuery : {e}")
                     records_failed += len(rows)
-                    # Décomposer l'erreur batch en lignes individuelles
                     for row in rows:
                         failed_pages_records.append({
                             "chapter_number": row["chapter_number"],
@@ -352,9 +296,8 @@ def main():
 
             time.sleep(1)
 
-        # Insérer toutes les erreurs dans la dead-letter table
         if failed_pages_records:
-            print(f"\n📝 Enregistrement de {len(failed_pages_records)} échecs dans failed_pages...")
+            print(f"\nEnregistrement de {len(failed_pages_records)} échecs dans failed_pages...")
             try:
                 job_config = bigquery.LoadJobConfig(
                     write_disposition=bigquery.WriteDisposition.WRITE_APPEND,
@@ -366,16 +309,16 @@ def main():
                     job_config=job_config,
                 )
                 job.result()
-                print(f"  ✅ {len(failed_pages_records)} échecs enregistrés")
+                print(f"  {len(failed_pages_records)} échecs enregistrés")
             except Exception as e:
-                print(f"  ⚠️ Erreur lors de l'écriture dans failed_pages : {e}")
+                print(f"  Erreur lors de l'écriture dans failed_pages : {e}")
 
-        print(f"\n🏴‍☠️  OCR Pipeline terminé ! ({records_processed} pages traitées, {records_failed} échecs)")
+        print(f"\nOCR Pipeline terminé ! ({records_processed} pages traitées, {records_failed} échecs)")
         write_status_to_gcs("success", records_processed, records_failed)
 
     except Exception as e:
         error_message = f"Erreur critique OCR : {str(e)}"
-        print(f"\n❌ {error_message}")
+        print(f"\n{error_message}")
         write_status_to_gcs("error", records_processed, records_failed, error_message)
         sys.exit(1)
 

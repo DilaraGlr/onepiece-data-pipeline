@@ -1,42 +1,23 @@
 #!/bin/bash
-# ============================================================
-# SCRIPT D'ACTIVATION DE L'EXPORT DE FACTURATION BIGQUERY
-# ============================================================
-#
-# Ce script configure automatiquement l'export de facturation
-# vers le dataset BigQuery créé par Terraform.
-#
-# PRÉREQUIS :
-# - gcloud CLI installé et authentifié
-# - Permissions billing.accounts.update sur le compte de facturation
-# - Le dataset BigQuery billing_export doit exister (créé par Terraform)
-#
-# UTILISATION :
-#   chmod +x enable_billing_export.sh
-#   ./enable_billing_export.sh
-# ============================================================
 
-set -e  # Arrêter en cas d'erreur
+set -e
 
-# Couleurs pour l'output
 RED='\033[0;31m'
 GREEN='\033[0;32m'
 YELLOW='\033[1;33m'
-NC='\033[0m' # No Color
+NC='\033[0m'
 
 echo -e "${GREEN}============================================================${NC}"
 echo -e "${GREEN}Configuration de l'export de facturation BigQuery${NC}"
 echo -e "${GREEN}============================================================${NC}"
 echo ""
 
-# Charger les variables depuis terraform.tfvars
 if [ ! -f "terraform.tfvars" ]; then
     echo -e "${RED}Erreur : terraform.tfvars non trouvé${NC}"
     echo -e "${YELLOW}Copiez terraform.tfvars.example vers terraform.tfvars et remplissez vos valeurs${NC}"
     exit 1
 fi
 
-# Extraire les valeurs (simple parsing - fonctionne pour le format basique)
 PROJECT_ID=$(grep "^project_id" terraform.tfvars | cut -d'"' -f2)
 BILLING_ACCOUNT_ID=$(grep "^billing_account_id" terraform.tfvars | cut -d'"' -f2)
 
@@ -56,20 +37,14 @@ echo -e "  ${YELLOW}Dataset BigQuery :${NC} $DATASET_ID"
 echo -e "  ${YELLOW}Localisation :${NC} $DATASET_LOCATION"
 echo ""
 
-# Vérifier que le dataset existe
 echo -e "${YELLOW}Vérification du dataset BigQuery...${NC}"
 if ! bq ls --project_id="$PROJECT_ID" "$DATASET_ID" &>/dev/null; then
     echo -e "${RED}Erreur : Le dataset $DATASET_ID n'existe pas${NC}"
     echo -e "${YELLOW}Exécutez d'abord : terraform apply${NC}"
     exit 1
 fi
-echo -e "${GREEN}✓ Dataset BigQuery trouvé${NC}"
+echo -e "${GREEN}Dataset BigQuery trouvé${NC}"
 echo ""
-
-# Note : L'activation de l'export de facturation ne peut pas être faite
-# directement via gcloud CLI de manière simple. Elle nécessite :
-# 1. L'API Cloud Billing (REST API)
-# 2. Ou la console GCP
 
 echo -e "${YELLOW}============================================================${NC}"
 echo -e "${YELLOW}ACTIVATION MANUELLE REQUISE${NC}"

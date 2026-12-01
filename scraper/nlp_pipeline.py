@@ -10,10 +10,6 @@ from google.cloud import bigquery, secretmanager, storage
 
 from utils import retry_with_backoff
 
-# ============================================================
-# CONFIGURATION
-# ============================================================
-
 PROJECT_ID = "YOUR_PROJECT_ID"
 DIALOGUES_TABLE = "YOUR_PROJECT_ID.onepiece.dialogues"
 SPEAKERS_TABLE = "YOUR_PROJECT_ID.onepiece.speakers"
@@ -24,19 +20,11 @@ SECRET_NAME = (
 )
 
 
-# ============================================================
-# ÉTAPE 0 — Récupérer la clé API depuis Secret Manager
-# ============================================================
-
 def get_anthropic_api_key():
     client = secretmanager.SecretManagerServiceClient()
     response = client.access_secret_version(name=SECRET_NAME)
     return response.payload.data.decode("utf-8")
 
-
-# ============================================================
-# ÉTAPE 1 — Créer la table speakers si elle n'existe pas
-# ============================================================
 
 def create_speakers_table_if_not_exists(client):
     schema = [
@@ -49,11 +37,10 @@ def create_speakers_table_if_not_exists(client):
     ]
     table = bigquery.Table(SPEAKERS_TABLE, schema=schema)
     client.create_table(table, exists_ok=True)
-    print("✅ Table speakers prête")
+    print("Table speakers prête")
 
 
 def create_speakers_staging_table_if_not_exists(client):
-    """Crée la staging table speakers_staging si elle n'existe pas."""
     schema = [
         bigquery.SchemaField("chapter_number", "INTEGER", mode="REQUIRED"),
         bigquery.SchemaField("page_number", "INTEGER", mode="REQUIRED"),
@@ -69,23 +56,20 @@ def create_speakers_staging_table_if_not_exists(client):
         client.get_table(SPEAKERS_STAGING_TABLE)
     except Exception:
         client.create_table(table)
-        print(f"✅ Table staging {SPEAKERS_STAGING_TABLE} créée")
+        print(f"Table staging {SPEAKERS_STAGING_TABLE} créée")
 
 
 def load_speakers_via_merge(client, rows):
-    """Charge les speakers via staging table + MERGE pour éviter doublons."""
-    print(f"  📦 Chargement de {len(rows)} lignes via staging + MERGE...")
+    print(f"  Chargement de {len(rows)} lignes via staging + MERGE...")
 
-    # Étape 1 : Charger dans staging (TRUNCATE pour vider avant)
     job_config = bigquery.LoadJobConfig(
         write_disposition=bigquery.WriteDisposition.WRITE_TRUNCATE,
         source_format=bigquery.SourceFormat.NEWLINE_DELIMITED_JSON,
     )
     job = client.load_table_from_json(rows, SPEAKERS_STAGING_TABLE, job_config=job_config)
     job.result()
-    print(f"  ✅ Staging table chargée ({len(rows)} lignes)")
+    print(f"  Staging table chargée ({len(rows)} lignes)")
 
-    # Étape 2 : MERGE dédupliqué vers table finale
     merge_query = f"""
     MERGE `{SPEAKERS_TABLE}` T
     USING (
@@ -110,12 +94,8 @@ def load_speakers_via_merge(client, rows):
 
     stats = merge_job._properties.get('statistics', {}).get('query', {}).get('dmlStats', {})
     inserted = stats.get('insertedRowCount', 0)
-    print(f"  ✅ MERGE terminé : {inserted} nouvelles mentions insérées")
+    print(f"  MERGE terminé : {inserted} nouvelles mentions insérées")
 
-
-# ============================================================
-# ÉTAPE 2 — Récupérer les pages déjà traitées
-# ============================================================
 
 def get_processed_pages(client):
     try:
@@ -128,10 +108,6 @@ def get_processed_pages(client):
     except Exception:
         return set()
 
-
-# ============================================================
-# ÉTAPE 3 — Récupérer les pages avec "roi des pirates"
-# ============================================================
 
 def get_relevant_pages(client):
     query = f"""
@@ -147,10 +123,6 @@ def get_relevant_pages(client):
         for row in result
     ]
 
-
-# ============================================================
-# ÉTAPE 4 — Analyser une page avec Claude Haiku
-# ============================================================
 
 def analyze_page_with_claude(anthropic_client, text, chapter, page):
     prompt = f"""Tu es un expert du manga One Piece en français.
@@ -202,7 +174,6 @@ Si aucune mention claire : {{"mentions": []}}"""
         )
         return response
 
-    # Appel avec retry
     response = retry_with_backoff(
         _call_claude_api,
         max_retries=3,
@@ -218,12 +189,7 @@ Si aucune mention claire : {{"mentions": []}}"""
         return json.loads(clean)
 
 
-# ============================================================
-# ÉCRIRE LE STATUT DU JOB DANS GCS
-# ============================================================
-
 def write_status_to_gcs(status, records_processed, records_failed, error_message=None):
-    """Écrit un fichier status.json dans GCS pour le workflow."""
     bucket_name = "YOUR_IMAGES_BUCKET"
     status_data = {
         "status": status,
@@ -241,24 +207,20 @@ def write_status_to_gcs(status, records_processed, records_failed, error_message
             json.dumps(status_data, indent=2),
             content_type="application/json",
         )
-        print(f"✅ Statut écrit dans gs://{bucket_name}/_status/nlp-status.json")
+        print(f"Statut écrit dans gs://{bucket_name}/_status/nlp-status.json")
     except Exception as e:
-        print(f"⚠️  Impossible d'écrire le statut dans GCS : {e}")
+        print(f"Impossible d'écrire le statut dans GCS : {e}")
 
-
-# ============================================================
-# PROGRAMME PRINCIPAL
-# ============================================================
 
 def main():
     print("=" * 50)
-    print("🧠  One Piece — NLP Pipeline (Claude Haiku)")
+    print("One Piece — NLP Pipeline (Claude Haiku)")
     print("=" * 50)
 
     records_processed = 0
     records_failed = 0
     error_message = None
-    failed_pages_records = []  # Dead-letter table pour erreurs item-level
+    failed_pages_records = []
 
     try:
         api_key = get_anthropic_api_key()
@@ -277,15 +239,15 @@ def main():
         ]
 
         if not to_process:
-            print("\n📚 Aucune nouvelle page à analyser")
+            print("\nAucune nouvelle page à analyser")
             write_status_to_gcs("success_empty", 0, 0)
             return
 
-        print(f"\n📚 {len(to_process)} pages à analyser")
+        print(f"\n{len(to_process)} pages à analyser")
 
         rows = []
         for chapter_number, page_number, text in to_process:
-            print(f"  🧠 Chapitre {chapter_number} page {page_number}...")
+            print(f"  Chapitre {chapter_number} page {page_number}...")
 
             try:
                 result = analyze_page_with_claude(
@@ -303,9 +265,8 @@ def main():
                     })
 
             except Exception as e:
-                print(f"  ⚠️ Erreur page {page_number} : {e}")
+                print(f"  Erreur page {page_number} : {e}")
                 records_failed += 1
-                # Enregistrer l'erreur Claude API ou JSON parse
                 error_type = "json_parse_error" if "JSON" in str(e) or "json" in str(e).lower() else "claude_api_error"
                 failed_pages_records.append({
                     "chapter_number": chapter_number,
@@ -313,20 +274,18 @@ def main():
                     "pipeline_step": "nlp",
                     "error_type": error_type,
                     "error_message": str(e),
-                    "source_url": None,  # Pas de GCS path disponible dans NLP
+                    "source_url": None,
                     "failed_at": datetime.now(timezone.utc).isoformat(),
                 })
 
             time.sleep(0.3)
 
-        # Charger toutes les lignes via staging + MERGE (évite les doublons)
         if rows:
             load_speakers_via_merge(bq_client, rows)
             records_processed = len(rows)
 
-        # Insérer toutes les erreurs dans la dead-letter table
         if failed_pages_records:
-            print(f"\n📝 Enregistrement de {len(failed_pages_records)} échecs dans failed_pages...")
+            print(f"\nEnregistrement de {len(failed_pages_records)} échecs dans failed_pages...")
             try:
                 job_config = bigquery.LoadJobConfig(
                     write_disposition=bigquery.WriteDisposition.WRITE_APPEND,
@@ -338,16 +297,16 @@ def main():
                     job_config=job_config,
                 )
                 job.result()
-                print(f"  ✅ {len(failed_pages_records)} échecs enregistrés")
+                print(f"  {len(failed_pages_records)} échecs enregistrés")
             except Exception as e:
-                print(f"  ⚠️ Erreur lors de l'écriture dans failed_pages : {e}")
+                print(f"  Erreur lors de l'écriture dans failed_pages : {e}")
 
-        print(f"\n🏴‍☠️  NLP Pipeline terminé ! ({records_processed} pages traitées, {records_failed} échecs)")
+        print(f"\nNLP Pipeline terminé ! ({records_processed} pages traitées, {records_failed} échecs)")
         write_status_to_gcs("success", records_processed, records_failed)
 
     except Exception as e:
         error_message = f"Erreur critique NLP : {str(e)}"
-        print(f"\n❌ {error_message}")
+        print(f"\n{error_message}")
         write_status_to_gcs("error", records_processed, records_failed, error_message)
         sys.exit(1)
 

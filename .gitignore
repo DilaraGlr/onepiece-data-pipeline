@@ -1,17 +1,13 @@
-# Virtual environment
 venv/
 
-# Python
 __pycache__/
 *.pyc
 *.pyo
 *.pyd
 .Python
 
-# Output files
 *.json
 
-# Terraform
 .terraform/
 terraform.tfstate
 terraform.tfstate.backup
@@ -19,13 +15,11 @@ terraform.tfvars
 *.tfplan
 terraform/terraform_plan_output.txt
 
-# Streamlit secrets
 **/.streamlit/secrets.toml
 streamlit-key.json
 
 functions/kill-billing.zip
 streamlit-key*.json
 
-# Markdown files (documentation locale uniquement)
 *.md
 !README.md

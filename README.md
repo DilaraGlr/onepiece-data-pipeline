@@ -43,11 +43,11 @@ graph TB
 - **Qualité des données** : Assertions Dataform (`uniqueKey`, `nonNull`) sur tables analytiques, échec automatique si doublons ou valeurs nulles
 - **Sécurité IAM** : 9 service accounts scopés (BigQuery scopé au dataset, Secret Manager scopé au secret, aucun `roles/owner` ou `roles/editor`), rôle IAM custom créé
 - **Observabilité** : Audit Logs → BigQuery (rétention 90j RGPD), 3 alertes Cloud Monitoring (job failures, dashboard downtime, IAM escalation), 3 log-based metrics, 2 dashboards
-- **Protection coûts** : Budget Killer (Cloud Function détache le billing à 100% du budget), lifecycle rules GCS (Nearline 30j → Coldline 90j, -60% coût stockage)
+- **Protection coûts** : alertes budget à 50/90/100 % publiées sur Pub/Sub, Budget Killer (Cloud Function détache le billing à 100% du budget ; budget créé dans la console de facturation, voir étapes manuelles), lifecycle rules GCS (Nearline 30j → Coldline 90j, -60% coût stockage)
 - **CI/CD** : Build parallèle de 3 images Docker, tagging par commit Git (`${SHORT_SHA}`), déploiement automatique Terraform sur push `main`
 
 <details>
-<summary><strong>📊 Stack technique complète</strong></summary>
+<summary><strong>Stack technique complète</strong></summary>
 
 | Catégorie | Technologies |
 |-----------|-------------|
@@ -58,7 +58,7 @@ graph TB
 | **AI/ML** | Claude AI (Anthropic), Google Cloud Vision API |
 | **IaC** | Terraform 1.6 (backend GCS) |
 | **CI/CD** | Cloud Build, Artifact Registry |
-| **Security** | Secret Manager, Audit Logs, IAM deny policies |
+| **Security** | Secret Manager, Audit Logs |
 | **Monitoring** | Cloud Monitoring, Cloud Logging |
 | **Dashboard** | Streamlit, Plotly |
 | **Code** | Python 3.11, SQL, YAML, HCL |
@@ -66,7 +66,7 @@ graph TB
 </details>
 
 <details>
-<summary><strong>🔐 9 Service Accounts IAM (principe du moindre privilège)</strong></summary>
+<summary><strong>9 Service Accounts IAM (principe du moindre privilège)</strong></summary>
 
 | Service Account | Rôles | Scope |
 |----------------|-------|-------|
@@ -80,15 +80,15 @@ graph TB
 | `sa-budget-killer` | `billing.projectManager` | Projet |
 | `sa-cloudbuild` | 13 rôles (artifactregistry, run, workflows...) | Projet (déploiement IaC) |
 
-✅ Aucun service account avec `roles/owner` ou `roles/editor`
-✅ IAM BigQuery scopé au dataset (pas tous les datasets)
-✅ IAM Secret Manager scopé au secret (NLP accède uniquement à Anthropic, pas Gemini)
-✅ Rôle IAM custom `secretmanager_metadata_manager` créé
+- Aucun service account avec `roles/owner` ou `roles/editor`
+- IAM BigQuery scopé au dataset (pas tous les datasets)
+- IAM Secret Manager scopé au secret (NLP accède uniquement à Anthropic, pas Gemini)
+- Rôle IAM custom `secretmanager_metadata_manager` créé
 
 </details>
 
 <details>
-<summary><strong>🔄 Fonctionnement du pipeline</strong></summary>
+<summary><strong>Fonctionnement du pipeline</strong></summary>
 
 ### 1. Cloud Scheduler → Cloud Workflows
 Déclenchement hebdomadaire (lundi 9h) via API REST OAuth2
@@ -139,7 +139,7 @@ Cloud Run Service (autoscaling 0-10), visualisations Plotly, accès IAM restrein
 </details>
 
 <details>
-<summary><strong>📁 Structure du repo</strong></summary>
+<summary><strong>Structure du repo</strong></summary>
 
 ```
 onepiece-pipeline/
@@ -150,7 +150,7 @@ onepiece-pipeline/
 │   ├── dataform.tf         # Dataform repository
 │   ├── audit.tf            # Audit logs → BigQuery
 │   ├── monitoring.tf       # Alertes + dashboards
-│   ├── budget.tf           # Budget + Cloud Function killer
+│   ├── budget.tf           # Topic Pub/Sub + Cloud Function killer (budget créé hors Terraform)
 │   ├── cloudbuild.tf       # Trigger CI/CD
 │   └── backend.tf          # State backend GCS
 │
@@ -186,7 +186,7 @@ onepiece-pipeline/
 </details>
 
 <details>
-<summary><strong>🚀 Déploiement</strong></summary>
+<summary><strong>Déploiement</strong></summary>
 
 ### Prérequis
 - GCP project + Billing Account
@@ -225,7 +225,13 @@ docker push europe-west1-docker.pkg.dev/<PROJECT_ID>/onepiece-repo/scraper:lates
 # Idem pour dashboard et nlp-pipeline
 ```
 
-### 5. Test manuel du pipeline
+### 5. Étapes manuelles (hors Terraform)
+- **Trigger Cloud Build** : la connexion GitHub App n'est pas gérable par Terraform. Créer le trigger dans la console Cloud Build (nom `onepiece-deploy-main`, région `europe-west1`, push sur `^main$`, fichier `cloudbuild.yaml`), puis l'importer si besoin avec `terraform import google_cloudbuild_trigger.onepiece_deploy <ID>`.
+- **Nouveau service account** : `sa-cloudbuild` n'a pas `iam.serviceAccounts.create`. Avant un `apply` qui crée un SA, accorder ponctuellement `roles/iam.serviceAccountCreator` à `sa-cloudbuild` (`gcloud projects add-iam-policy-binding <PROJECT_ID> --member=serviceAccount:sa-cloudbuild@<PROJECT_ID>.iam.gserviceaccount.com --role=roles/iam.serviceAccountCreator --condition=None`), puis le révoquer juste après.
+- **Budget et alertes 50/90/100 %** : le budget n'est pas géré par Terraform (il faut des droits sur le compte de facturation). Le créer dans la console Billing > Budgets & alerts avec des seuils à 50, 90 et 100 %, et le relier au topic Pub/Sub `budget-alerts` pour déclencher la Cloud Function budget-killer.
+- **Export de facturation BigQuery** : après `terraform apply` (qui crée le dataset `billing_export`), l'activer dans la console Billing > Billing export > BigQuery export > Detailed usage cost, avec le dataset `billing_export`. Les premières données arrivent sous ~24 h. Le script `terraform/enable_billing_export.sh` affiche ces étapes.
+
+### 6. Test manuel du pipeline
 ```bash
 gcloud workflows run onepiece-workflow --location=europe-west1
 ```

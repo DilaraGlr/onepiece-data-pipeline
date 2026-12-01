@@ -34,7 +34,6 @@ WITH base_chapters AS (
   WHERE rn = 1
 ),
 
--- Calcul de la tranche de 100 chapitres
 chapters_with_tranche AS (
   SELECT
     *,
@@ -42,7 +41,6 @@ chapters_with_tranche AS (
   FROM base_chapters
 ),
 
--- Moyenne par tranche
 tranche_stats AS (
   SELECT
     tranche,
@@ -51,7 +49,6 @@ tranche_stats AS (
   GROUP BY tranche
 ),
 
--- Attribution des arcs narratifs (basé sur les ranges définis dans dashboard.py)
 chapters_with_arc AS (
   SELECT
     c.*,
@@ -78,7 +75,6 @@ chapters_with_arc AS (
   FROM chapters_with_tranche c
 ),
 
--- Rolling mean 50 chapitres (fenêtre centrée : 25 avant, 25 après)
 chapters_with_rolling AS (
   SELECT
     c.*,
@@ -89,7 +85,6 @@ chapters_with_rolling AS (
   FROM chapters_with_arc c
 ),
 
--- Top 10 chapitres les plus longs
 top10_chapters AS (
   SELECT chapter_number
   FROM base_chapters
@@ -97,7 +92,6 @@ top10_chapters AS (
   LIMIT 10
 )
 
--- Résultat final
 SELECT
   c.chapter_number,
   c.image_count,

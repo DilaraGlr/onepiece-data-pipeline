@@ -11,8 +11,6 @@ COPY load_to_bigquery.py .
 COPY ocr_pipeline.py .
 COPY utils.py .
 
-# PIPELINE_MODE=scraper → lance le scraper
-# PIPELINE_MODE=ocr     → lance l'OCR
 CMD ["sh", "-c", "\
   if [ \"$PIPELINE_MODE\" = 'ocr' ]; then \
     python -u ocr_pipeline.py; \

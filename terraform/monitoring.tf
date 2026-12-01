@@ -1,14 +1,3 @@
-# ============================================================
-# MONITORING & ALERTING
-# ============================================================
-# Configuration des canaux de notification pour les alertes
-
-# ============================================================
-# NOTIFICATION CHANNEL - EMAIL
-# ============================================================
-# Canal de notification par email pour recevoir les alertes
-# du projet (erreurs, budgets, incidents)
-
 resource "google_monitoring_notification_channel" "email" {
   display_name = "Email Dilara"
   type         = "email"
@@ -19,12 +8,6 @@ resource "google_monitoring_notification_channel" "email" {
 
   enabled = true
 }
-
-# ============================================================
-# ALERTING POLICY - CLOUD RUN JOB FAILURES
-# ============================================================
-# Alerte déclenchée quand une exécution de Cloud Run job échoue
-# Surveille les jobs : scraper, ocr, nlp
 
 resource "google_monitoring_alert_policy" "cloud_run_job_failure" {
   display_name = "Cloud Run Job Failure"
@@ -52,7 +35,7 @@ resource "google_monitoring_alert_policy" "cloud_run_job_failure" {
   ]
 
   alert_strategy {
-    auto_close = "86400s" # Ferme automatiquement après 24h
+    auto_close = "86400s"
   }
 
   documentation {
@@ -77,12 +60,6 @@ resource "google_monitoring_alert_policy" "cloud_run_job_failure" {
     EOT
   }
 }
-
-# ============================================================
-# LOG-BASED METRIC - CLOUD RUN JOB ERRORS
-# ============================================================
-# Métrique custom qui compte les logs d'erreur (severity >= ERROR)
-# provenant des Cloud Run jobs
 
 resource "google_logging_metric" "cloud_run_job_errors" {
   name   = "cloud_run_job_errors"
@@ -117,12 +94,6 @@ resource "google_logging_metric" "cloud_run_job_errors" {
   }
 }
 
-# ============================================================
-# LOG-BASED METRIC - ROI DES PIRATES MENTIONS
-# ============================================================
-# Métrique custom qui compte les mentions "roi des pirates"
-# dans les logs du job NLP
-
 resource "google_logging_metric" "roi_des_pirates_mentions" {
   name   = "roi_des_pirates_mentions"
   filter = <<-EOT
@@ -150,17 +121,10 @@ resource "google_logging_metric" "roi_des_pirates_mentions" {
   }
 }
 
-# ============================================================
-# LOG SINK - CLOUD RUN JOBS TO BIGQUERY
-# ============================================================
-# Exporte tous les logs des Cloud Run jobs vers BigQuery
-# pour analyse et archivage à long terme
-
 resource "google_logging_project_sink" "cloud_run_jobs_to_bigquery" {
   name        = "cloud-run-jobs-to-bigquery"
   destination = "bigquery.googleapis.com/projects/${var.project_id}/datasets/${google_bigquery_dataset.pipeline_logs.dataset_id}"
 
-  # Filtre pour capturer tous les logs des Cloud Run jobs
   filter = <<-EOT
     resource.type="cloud_run_job"
     (resource.labels.job_name="onepiece-scraper-job" OR
@@ -168,7 +132,6 @@ resource "google_logging_project_sink" "cloud_run_jobs_to_bigquery" {
      resource.labels.job_name="nlp-pipeline-job")
   EOT
 
-  # Utilise l'ID unique du service writer pour les permissions
   unique_writer_identity = true
 
   bigquery_options {
@@ -176,18 +139,11 @@ resource "google_logging_project_sink" "cloud_run_jobs_to_bigquery" {
   }
 }
 
-# Permissions pour que le sink puisse écrire dans BigQuery
 resource "google_bigquery_dataset_iam_member" "pipeline_logs_writer" {
   dataset_id = google_bigquery_dataset.pipeline_logs.dataset_id
   role       = "roles/bigquery.dataEditor"
   member     = google_logging_project_sink.cloud_run_jobs_to_bigquery.writer_identity
 }
-
-# ============================================================
-# UPTIME CHECK - DASHBOARD
-# ============================================================
-# Vérifie la disponibilité du dashboard toutes les minutes
-# Timeout de 10 secondes par vérification
 
 resource "google_monitoring_uptime_check_config" "dashboard" {
   display_name = "Dashboard Uptime Check"
@@ -209,11 +165,6 @@ resource "google_monitoring_uptime_check_config" "dashboard" {
     }
   }
 }
-
-# ============================================================
-# ALERTING POLICY - DASHBOARD DOWNTIME
-# ============================================================
-# Alerte déclenchée si le dashboard est indisponible plus de 5 minutes
 
 resource "google_monitoring_alert_policy" "dashboard_downtime" {
   display_name = "Dashboard Downtime Alert"
@@ -268,11 +219,6 @@ resource "google_monitoring_alert_policy" "dashboard_downtime" {
   }
 }
 
-# ============================================================
-# MONITORING DASHBOARD
-# ============================================================
-# Dashboard centralisé pour visualiser l'état du pipeline One Piece
-
 resource "google_monitoring_dashboard" "pipeline" {
   dashboard_json = jsonencode({
     displayName = "One Piece Pipeline Dashboard"
@@ -281,9 +227,6 @@ resource "google_monitoring_dashboard" "pipeline" {
       columns = 12
 
       tiles = [
-        # ========================================
-        # WIDGET 1: Exécutions des jobs (succès)
-        # ========================================
         {
           width  = 6
           height = 4
@@ -319,9 +262,6 @@ resource "google_monitoring_dashboard" "pipeline" {
           }
         },
 
-        # ========================================
-        # WIDGET 2: Exécutions des jobs (échecs)
-        # ========================================
         {
           width  = 6
           height = 4
@@ -357,9 +297,6 @@ resource "google_monitoring_dashboard" "pipeline" {
           }
         },
 
-        # ========================================
-        # WIDGET 3: Log-based metric - Erreurs par job
-        # ========================================
         {
           width  = 12
           height = 4
@@ -395,9 +332,6 @@ resource "google_monitoring_dashboard" "pipeline" {
           }
         },
 
-        # ========================================
-        # WIDGET 4: Uptime check du dashboard
-        # ========================================
         {
           width  = 12
           height = 3
@@ -440,9 +374,6 @@ resource "google_monitoring_dashboard" "pipeline" {
           }
         },
 
-        # ========================================
-        # WIDGET 5: Scorecard - Total exécutions
-        # ========================================
         {
           width  = 6
           height = 2
@@ -469,9 +400,6 @@ resource "google_monitoring_dashboard" "pipeline" {
           }
         },
 
-        # ========================================
-        # WIDGET 6: Scorecard - Taux de succès
-        # ========================================
         {
           width  = 6
           height = 2
@@ -498,9 +426,6 @@ resource "google_monitoring_dashboard" "pipeline" {
           }
         },
 
-        # ========================================
-        # WIDGET 7: Durée d'exécution des jobs
-        # ========================================
         {
           width  = 12
           height = 4
@@ -536,9 +461,6 @@ resource "google_monitoring_dashboard" "pipeline" {
           }
         },
 
-        # ========================================
-        # WIDGET 8: Mentions "roi des pirates"
-        # ========================================
         {
           width  = 12
           height = 4
@@ -578,11 +500,6 @@ resource "google_monitoring_dashboard" "pipeline" {
   })
 }
 
-# ============================================================
-# MONITORING DASHBOARD - RÉSUMÉ HEBDOMADAIRE
-# ============================================================
-# Dashboard hebdomadaire pour suivre la santé des exécutions
-
 resource "google_monitoring_dashboard" "weekly_summary" {
   dashboard_json = jsonencode({
     displayName = "One Piece - Santé du Run Hebdo"
@@ -591,9 +508,6 @@ resource "google_monitoring_dashboard" "weekly_summary" {
       columns = 12
 
       tiles = [
-        # ========================================
-        # WIDGET 1: Scorecard - Scraper Job Status
-        # ========================================
         {
           width  = 4
           height = 3
@@ -621,9 +535,6 @@ resource "google_monitoring_dashboard" "weekly_summary" {
           }
         },
 
-        # ========================================
-        # WIDGET 2: Scorecard - OCR Job Status
-        # ========================================
         {
           width  = 4
           height = 3
@@ -651,9 +562,6 @@ resource "google_monitoring_dashboard" "weekly_summary" {
           }
         },
 
-        # ========================================
-        # WIDGET 3: Scorecard - NLP Job Status
-        # ========================================
         {
           width  = 4
           height = 3
@@ -681,9 +589,6 @@ resource "google_monitoring_dashboard" "weekly_summary" {
           }
         },
 
-        # ========================================
-        # WIDGET 4: Durée d'exécution par job (7j)
-        # ========================================
         {
           width  = 12
           height = 4
@@ -719,9 +624,6 @@ resource "google_monitoring_dashboard" "weekly_summary" {
           }
         },
 
-        # ========================================
-        # WIDGET 5: Scorecard - Erreurs OCR
-        # ========================================
         {
           width  = 6
           height = 3
@@ -748,9 +650,6 @@ resource "google_monitoring_dashboard" "weekly_summary" {
           }
         },
 
-        # ========================================
-        # WIDGET 6: Scorecard - Mentions "roi des pirates"
-        # ========================================
         {
           width  = 6
           height = 3
@@ -777,9 +676,6 @@ resource "google_monitoring_dashboard" "weekly_summary" {
           }
         },
 
-        # ========================================
-        # WIDGET 7: Succès vs Échecs (dernière semaine)
-        # ========================================
         {
           width  = 12
           height = 4
@@ -832,9 +728,6 @@ resource "google_monitoring_dashboard" "weekly_summary" {
           }
         },
 
-        # ========================================
-        # WIDGET 8: Taux de succès global
-        # ========================================
         {
           width  = 12
           height = 3
@@ -864,10 +757,6 @@ resource "google_monitoring_dashboard" "weekly_summary" {
     }
   })
 }
-
-# ============================================================
-# OUTPUTS
-# ============================================================
 
 output "notification_channel_email" {
   description = "ID du canal de notification email"
@@ -913,16 +802,6 @@ output "monitoring_dashboard_weekly" {
   description = "ID du dashboard de résumé hebdomadaire"
   value       = google_monitoring_dashboard.weekly_summary.id
 }
-
-# ============================================================
-# LOG-BASED METRIC - ESCALADE DE PRIVILÈGES IAM
-# ============================================================
-# Détecte toute modification de la politique IAM du projet qui ajoute
-# roles/owner, roles/editor, ou roles/resourcemanager.projectIamAdmin
-# à un nouveau membre (y compris le SA Cloud Build s'auto-attribuant ces rôles)
-#
-# Filtre sur les Admin Activity audit logs avec protoPayload.methodName="SetIamPolicy"
-# et vérifie si les rôles sensibles sont ajoutés dans les bindings
 
 resource "google_logging_metric" "iam_privilege_escalation" {
   name   = "iam_privilege_escalation"
@@ -970,15 +849,6 @@ resource "google_logging_metric" "iam_privilege_escalation" {
   }
 }
 
-# ============================================================
-# ALERTING POLICY - DÉTECTION D'ESCALADE DE PRIVILÈGES
-# ============================================================
-# Alerte immédiatement si un principal (y compris le SA Cloud Build) ajoute
-# un rôle privilégié (owner, editor, projectIamAdmin) à un membre
-#
-# Cette alerte sert de mesure compensatoire au fait que le SA Cloud Build
-# a roles/resourcemanager.projectIamAdmin (voir cloudbuild.tf et deny_policy.tf)
-
 resource "google_monitoring_alert_policy" "iam_privilege_escalation" {
   display_name = "IAM Privilege Escalation Detected"
   combiner     = "OR"
@@ -1005,7 +875,7 @@ resource "google_monitoring_alert_policy" "iam_privilege_escalation" {
   ]
 
   alert_strategy {
-    auto_close = "604800s" # 7 jours - ne ferme pas automatiquement rapidement
+    auto_close = "604800s"
   }
 
   documentation {
@@ -1061,12 +931,6 @@ resource "google_monitoring_alert_policy" "iam_privilege_escalation" {
   }
 }
 
-# ============================================================
-# LOG-BASED METRIC - DATA FRESHNESS STALE
-# ============================================================
-# Détecte quand aucun nouveau chapitre n'a été ingéré depuis 21+ jours
-# Se base sur les logs structurés JSON émis par scraper.py
-
 resource "google_logging_metric" "data_freshness_stale" {
   name   = "data_freshness_stale"
   filter = <<-EOT
@@ -1083,11 +947,6 @@ resource "google_logging_metric" "data_freshness_stale" {
     display_name = "Data Freshness Stale Events"
   }
 }
-
-# ============================================================
-# ALERTING POLICY - DATA FRESHNESS
-# ============================================================
-# Alerte si aucun nouveau chapitre n'a été ingéré depuis 21 jours
 
 resource "google_monitoring_alert_policy" "data_freshness" {
   display_name = "One Piece - Data Freshness Alert"
@@ -1117,7 +976,7 @@ resource "google_monitoring_alert_policy" "data_freshness" {
   ]
 
   alert_strategy {
-    auto_close = "604800s" # 7 jours
+    auto_close = "604800s"
   }
 
   documentation {

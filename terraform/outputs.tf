@@ -58,16 +58,6 @@ output "budget_topic" {
   description = "Topic Pub/Sub pour les alertes de budget"
 }
 
-# ============================================================
-# COMMENTÉ : dépend de google_billing_budget.project_budget qui est
-# désactivé dans budget.tf (droits sur le billing account externe
-# non disponibles pour le SA Cloud Build).
-# ============================================================
-# output "budget_name" {
-#   value       = google_billing_budget.project_budget.display_name
-#   description = "Nom du budget mensuel configuré"
-# }
-
 output "budget_killer_function" {
   value       = google_cloudfunctions2_function.budget_killer.name
   description = "Cloud Function qui détache la facturation à 100% du budget"
