@@ -17,6 +17,7 @@ terraform.tfstate
 terraform.tfstate.backup
 terraform.tfvars
 *.tfplan
+terraform/terraform_plan_output.txt
 
 # Streamlit secrets
 **/.streamlit/secrets.toml
