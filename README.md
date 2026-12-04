@@ -41,7 +41,7 @@ graph TB
 - **Résilience** : Retry avec backoff exponentiel (3 tentatives, attentes de 5 s puis 10 s), dead-letter table `failed_pages` pour erreurs item-level sans bloquer le pipeline
 - **Performance BigQuery** : Table `dialogues` partitionnée (DAY sur `processed_at`) + clusterisée (`chapter_number`) → -57 % de données scannées sur une requête filtrée (mesuré)
 - **Qualité des données** : Assertions Dataform (`uniqueKey`, `nonNull`) sur tables analytiques, échec automatique si doublons ou valeurs nulles
-- **Sécurité IAM** : 9 service accounts scopés (BigQuery scopé au dataset, Secret Manager scopé au secret, aucun `roles/owner` ou `roles/editor`), rôle IAM custom créé
+- **Sécurité IAM** : 9 service accounts scopés (écriture BigQuery scopée au dataset, Secret Manager scopé au secret, aucun `roles/owner` ou `roles/editor`), rôle IAM custom créé
 - **Observabilité** : Audit Logs → BigQuery (rétention 90 j), 4 alertes Cloud Monitoring (échecs de jobs, indisponibilité du dashboard, escalade IAM, fraîcheur des données), uptime check authentifié (OIDC via l'agent de service Cloud Monitoring) sur le dashboard privé, 4 log-based metrics, 2 dashboards
 - **Protection coûts** : budget avec alertes à 50/90/100 % défini dans Terraform, désactivé par défaut (`enable_budget = false`, il faut des droits sur le compte de facturation ; sinon il se crée dans la console de facturation, voir étapes manuelles). Les alertes sont publiées sur Pub/Sub et, à 100 %, la Cloud Function Budget Killer détache la facturation du projet. Lifecycle rules GCS (Nearline 30 j → Coldline 90 j)
 - **CI/CD** : Build parallèle de 3 images Docker, tagging par commit Git (`${SHORT_SHA}`), déploiement automatique Terraform sur push `main`
@@ -150,7 +150,7 @@ onepiece-data-pipeline/
 │   ├── dataform.tf         # Dataform repository
 │   ├── audit.tf            # Audit logs → BigQuery
 │   ├── monitoring.tf       # Alertes + dashboards
-│   ├── budget.tf           # Topic Pub/Sub + Cloud Function killer (budget créé hors Terraform)
+│   ├── budget.tf           # Budget (désactivable) + topic Pub/Sub + Cloud Function killer
 │   ├── cloudbuild.tf       # Trigger CI/CD
 │   └── backend.tf          # State backend GCS
 │
@@ -205,7 +205,6 @@ cp backend.hcl.example backend.hcl
 ### 2. Créer les secrets API
 ```bash
 echo -n "sk-ant-..." | gcloud secrets create anthropic-api-key --data-file=-
-echo -n "AIza..." | gcloud secrets create gemini-api-key --data-file=-
 ```
 
 ### 3. Déployer l'infrastructure
