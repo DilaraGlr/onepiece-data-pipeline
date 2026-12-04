@@ -142,7 +142,7 @@ Cloud Run Service (autoscaling 0-10), visualisations Plotly, accès IAM restrein
 <summary><strong>Structure du repo</strong></summary>
 
 ```
-onepiece-pipeline/
+onepiece-data-pipeline/
 ├── terraform/               # Infrastructure as Code
 │   ├── main.tf             # BigQuery, GCS, Cloud Run, secrets
 │   ├── service_accounts.tf # 9 service accounts + IAM

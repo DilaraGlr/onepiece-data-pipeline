@@ -7,7 +7,7 @@ resource "google_cloudbuild_trigger" "onepiece_deploy" {
 
   github {
     owner = "DilaraGlr"
-    name  = "onepiece-pipeline"
+    name  = "onepiece-data-pipeline"
 
     push {
       branch = "^main$"

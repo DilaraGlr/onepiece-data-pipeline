@@ -918,7 +918,7 @@ resource "google_monitoring_alert_policy" "iam_privilege_escalation" {
 
     2. **Valider la légitimité :**
        - Est-ce une modification prévue par le pipeline Terraform CI/CD ?
-       - Vérifier le commit Git correspondant dans DilaraGlr/onepiece-pipeline
+       - Vérifier le commit Git correspondant dans DilaraGlr/onepiece-data-pipeline
        - Vérifier les Pull Requests récentes mergées sur main
 
     3. **Si NON AUTORISÉ - Révoquer immédiatement :**
@@ -945,7 +945,7 @@ resource "google_monitoring_alert_policy" "iam_privilege_escalation" {
     - [IAM Audit Logs](https://console.cloud.google.com/logs?project=${var.project_id})
     - [IAM Policies](https://console.cloud.google.com/iam-admin/iam?project=${var.project_id})
     - [Cloud Build History](https://console.cloud.google.com/cloud-build/builds?project=${var.project_id})
-    - [GitHub Repository](https://github.com/DilaraGlr/onepiece-pipeline)
+    - [GitHub Repository](https://github.com/DilaraGlr/onepiece-data-pipeline)
     EOT
   }
 }
