@@ -156,14 +156,13 @@ resource "google_monitoring_uptime_check_config" "dashboard" {
   provider = google-beta
 
   display_name = "Dashboard Uptime Check"
-  timeout      = "10s"
+  timeout      = "30s"
   period       = "60s"
 
   http_check {
-    path         = "/"
-    port         = 443
-    use_ssl      = true
-    validate_ssl = true
+    path    = "/"
+    port    = 443
+    use_ssl = true
 
     service_agent_authentication {
       type = "OIDC_TOKEN"
@@ -177,6 +176,10 @@ resource "google_monitoring_uptime_check_config" "dashboard" {
       location     = google_cloud_run_v2_service.dashboard.location
       service_name = google_cloud_run_v2_service.dashboard.name
     }
+  }
+
+  lifecycle {
+    ignore_changes = [monitored_resource[0].labels]
   }
 
   depends_on = [google_cloud_run_service_iam_member.dashboard_uptime_invoker]
