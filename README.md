@@ -6,7 +6,7 @@ Pipeline de données serverless automatisé sur Google Cloud Platform : scraping
 
 ```mermaid
 graph TB
-    Scheduler[Cloud Scheduler<br/>Hebdo lundi 9h] --> Workflow[Cloud Workflows]
+    Scheduler[Cloud Scheduler<br/>Hebdo lundi 9h UTC] --> Workflow[Cloud Workflows]
     Workflow --> Scraper[Job: Scraper<br/>BeautifulSoup]
     Workflow --> OCR[Job: OCR<br/>Vision API]
     Workflow --> NLP[Job: NLP<br/>Claude AI]
@@ -18,8 +18,8 @@ graph TB
     BQ --> Dataform[Dataform SQL] --> Analytics[(chapter_stats<br/>luffy_stats)]
     Analytics --> Dashboard[Dashboard<br/>Streamlit]
 
-    BQ & GCS & SM -.-> Audit[Audit Logs<br/>→ BigQuery 90j]
-    Scraper & OCR & NLP -.-> Monitoring[Monitoring<br/>3 alertes]
+    BQ & GCS & SM -.-> Audit[Audit Logs<br/>→ BigQuery 90 j]
+    Scraper & OCR & NLP -.-> Monitoring[Monitoring<br/>4 alertes]
     Budget[Budget Alert] --> Killer[Function<br/>Budget Killer]
 
     GitHub[Git Push] --> Build[Cloud Build] --> Registry[Artifact Registry] --> Scraper & OCR & NLP & Dashboard
@@ -33,17 +33,17 @@ graph TB
 | **Pages OCR extraites** | 20 941 |
 | **Mentions analysées** (NLP) | 289 |
 | **Service accounts IAM** | 9 (moindre privilège) |
-| **Coût mensuel** | 10-40 € (serverless) |
+| **Coût mensuel** | < 2 € (hors API Claude) |
 
 ## Choix d'ingénierie
 
-- **Idempotence** : Ingestion incrémentale (requête `MAX(chapter_number)` avant scraping), filtrage des pages déjà traitées, statut `success_empty` pour arrêt propre sans doublons
-- **Résilience** : Retry avec backoff exponentiel (5s → 10s → 20s), dead-letter table `failed_pages` pour erreurs item-level sans bloquer le pipeline
-- **Performance BigQuery** : Table `dialogues` partitionnée (DAY sur `processed_at`) + clusterisée (`chapter_number`) → économie ~90% de scan sur requêtes filtrées
+- **Idempotence** : Ingestion incrémentale (requête `MAX(chapter_number)` avant scraping), filtrage des pages déjà traitées, chargement par table de staging + `MERGE` avec déduplication (`QUALIFY ROW_NUMBER()`), statut `success_empty` pour arrêt propre sans doublons
+- **Résilience** : Retry avec backoff exponentiel (3 tentatives, attentes de 5 s puis 10 s), dead-letter table `failed_pages` pour erreurs item-level sans bloquer le pipeline
+- **Performance BigQuery** : Table `dialogues` partitionnée (DAY sur `processed_at`) + clusterisée (`chapter_number`) → -57 % de données scannées sur une requête filtrée (mesuré)
 - **Qualité des données** : Assertions Dataform (`uniqueKey`, `nonNull`) sur tables analytiques, échec automatique si doublons ou valeurs nulles
 - **Sécurité IAM** : 9 service accounts scopés (BigQuery scopé au dataset, Secret Manager scopé au secret, aucun `roles/owner` ou `roles/editor`), rôle IAM custom créé
-- **Observabilité** : Audit Logs → BigQuery (rétention 90j RGPD), 3 alertes Cloud Monitoring (job failures, dashboard downtime, IAM escalation), 3 log-based metrics, 2 dashboards
-- **Protection coûts** : alertes budget à 50/90/100 % publiées sur Pub/Sub, Budget Killer (Cloud Function détache le billing à 100% du budget ; budget créé dans la console de facturation, voir étapes manuelles), lifecycle rules GCS (Nearline 30j → Coldline 90j, -60% coût stockage)
+- **Observabilité** : Audit Logs → BigQuery (rétention 90 j), 4 alertes Cloud Monitoring (échecs de jobs, indisponibilité du dashboard, escalade IAM, fraîcheur des données), uptime check authentifié (OIDC via l'agent de service Cloud Monitoring) sur le dashboard privé, 4 log-based metrics, 2 dashboards
+- **Protection coûts** : budget avec alertes à 50/90/100 % défini dans Terraform, désactivé par défaut (`enable_budget = false`, il faut des droits sur le compte de facturation ; sinon il se crée dans la console de facturation, voir étapes manuelles). Les alertes sont publiées sur Pub/Sub et, à 100 %, la Cloud Function Budget Killer détache la facturation du projet. Lifecycle rules GCS (Nearline 30 j → Coldline 90 j)
 - **CI/CD** : Build parallèle de 3 images Docker, tagging par commit Git (`${SHORT_SHA}`), déploiement automatique Terraform sur push `main`
 
 <details>
@@ -61,7 +61,7 @@ graph TB
 | **Security** | Secret Manager, Audit Logs |
 | **Monitoring** | Cloud Monitoring, Cloud Logging |
 | **Dashboard** | Streamlit, Plotly |
-| **Code** | Python 3.11, SQL, YAML, HCL |
+| **Code** | Python 3.11 (Cloud Function : 3.12), SQL, YAML, HCL |
 
 </details>
 
@@ -71,17 +71,17 @@ graph TB
 | Service Account | Rôles | Scope |
 |----------------|-------|-------|
 | `sa-scheduler` | `workflows.invoker` | Projet |
-| `sa-workflow` | `run.invoker`, `run.viewer`, `storage.objectViewer` | Projet + bucket scopé |
+| `sa-workflow` | `run.invoker`, `run.viewer`, `logging.logWriter`, `storage.objectViewer` | Projet + bucket scopé |
 | `sa-job-scraper` | `bigquery.dataEditor`, `bigquery.jobUser`, `storage.objectAdmin` | **Dataset onepiece** + bucket scopé |
 | `sa-job-ocr` | `bigquery.dataEditor`, `bigquery.jobUser`, `storage.objectAdmin` | **Dataset onepiece** + bucket scopé |
 | `sa-job-nlp` | `bigquery.dataEditor`, `bigquery.jobUser`, `secretmanager.secretAccessor` | **Dataset onepiece** + **secret anthropic-api-key uniquement** |
-| `sa-dashboard` | `bigquery.dataViewer`, `bigquery.jobUser` | Lecture seule |
-| `sa-dataform` | `bigquery.dataEditor`, `bigquery.jobUser` | Datasets onepiece + dataform_assertions |
+| `sa-dashboard` | `bigquery.dataViewer`, `bigquery.jobUser` | Projet (lecture seule) |
+| `sa-dataform` | `bigquery.dataEditor`, `bigquery.jobUser` | Datasets onepiece + dataform_assertions (+ variantes `_dev`) |
 | `sa-budget-killer` | `billing.projectManager` | Projet |
-| `sa-cloudbuild` | 13 rôles (artifactregistry, run, workflows...) | Projet (déploiement IaC) |
+| `sa-cloudbuild` | 15 rôles projet, dont 1 rôle custom (artifactregistry, run, workflows...) + admin par service account | Projet (déploiement IaC) |
 
 - Aucun service account avec `roles/owner` ou `roles/editor`
-- IAM BigQuery scopé au dataset (pas tous les datasets)
+- IAM BigQuery en écriture scopé au dataset (pas tous les datasets) ; seul le dashboard a un accès en lecture au niveau projet
 - IAM Secret Manager scopé au secret (NLP accède uniquement à Anthropic, pas Gemini)
 - Rôle IAM custom `secretmanager_metadata_manager` créé
 
@@ -91,7 +91,7 @@ graph TB
 <summary><strong>Fonctionnement du pipeline</strong></summary>
 
 ### 1. Cloud Scheduler → Cloud Workflows
-Déclenchement hebdomadaire (lundi 9h) via API REST OAuth2
+Déclenchement hebdomadaire (lundi 9h UTC) via API REST OAuth2
 
 ### 2. Workflow : Orchestration séquentielle
 - **Scraper** : Lance job → poll statut 30s → lit `_status/scraper-status.json` → valide (`success`/`error`/`success_empty`)
@@ -113,7 +113,7 @@ Déclenchement hebdomadaire (lundi 9h) via API REST OAuth2
 2. Pour chaque nouvelle page :
    - Télécharge image
    - Upload GCS : chapitre-X/page-YYY.jpg
-   - Vision API (avec retry backoff 5s/10s/20s)
+   - Vision API (avec retry : 3 tentatives, attentes 5 s puis 10 s)
    - Écrit BigQuery : table dialogues (partitionnée DAY + clusterisée)
 3. Erreurs → table failed_pages (dead-letter)
 ```
@@ -129,7 +129,7 @@ Déclenchement hebdomadaire (lundi 9h) via API REST OAuth2
 ```
 
 ### 6. Dataform : Transformations SQL
-- **chapter_stats** : Statistiques par chapitre, arcs narratifs, rolling mean 50 chapitres, top 10 longest
+- **chapter_stats** : Statistiques par chapitre, arcs narratifs, moyenne mobile centrée (±25 chapitres), top 10 des chapitres les plus longs
 - **luffy_stats** : Agrégations mentions Luffy (par lui-même vs. sur lui)
 - **Assertions** : `uniqueKey`, `nonNull` → échec si doublons
 
@@ -170,7 +170,7 @@ onepiece-data-pipeline/
 │   │   ├── chapter_stats.sqlx
 │   │   ├── luffy_stats.sqlx
 │   │   └── sources/
-│   └── dataform.json
+│   └── workflow_settings.yaml
 │
 ├── functions/
 │   └── kill-billing/       # Budget Killer (détache billing à 100%)
