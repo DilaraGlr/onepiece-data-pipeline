@@ -194,7 +194,7 @@ resource "google_monitoring_alert_policy" "dashboard_downtime" {
     display_name = "Dashboard indisponible"
 
     condition_threshold {
-      filter          = "metric.type=\"monitoring.googleapis.com/uptime_check/check_passed\" AND metric.label.check_id=\"${google_monitoring_uptime_check_config.dashboard.uptime_check_id}\""
+      filter          = "resource.type=\"cloud_run_revision\" AND metric.type=\"monitoring.googleapis.com/uptime_check/check_passed\" AND metric.label.check_id=\"${google_monitoring_uptime_check_config.dashboard.uptime_check_id}\""
       duration        = "300s"
       comparison      = "COMPARISON_GT"
       threshold_value = 1
@@ -364,7 +364,7 @@ resource "google_monitoring_dashboard" "pipeline" {
                 {
                   timeSeriesQuery = {
                     timeSeriesFilter = {
-                      filter = "metric.type=\"monitoring.googleapis.com/uptime_check/check_passed\" AND metric.label.check_id=\"${google_monitoring_uptime_check_config.dashboard.uptime_check_id}\""
+                      filter = "resource.type=\"cloud_run_revision\" AND metric.type=\"monitoring.googleapis.com/uptime_check/check_passed\" AND metric.label.check_id=\"${google_monitoring_uptime_check_config.dashboard.uptime_check_id}\""
                       aggregation = {
                         alignmentPeriod    = "60s"
                         perSeriesAligner   = "ALIGN_FRACTION_TRUE"
