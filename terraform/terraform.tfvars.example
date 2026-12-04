@@ -1,25 +1,11 @@
-# ============================================================
-# TERRAFORM VARIABLES - EXEMPLE
-# ============================================================
-# Ce fichier montre le format attendu pour terraform.tfvars
-#
-# INSTRUCTIONS :
-# 1. Copiez ce fichier : cp terraform.tfvars.example terraform.tfvars
-# 2. Remplacez les valeurs d'exemple par vos vraies valeurs
-# 3. NE COMMITEZ JAMAIS terraform.tfvars dans Git (déjà dans .gitignore)
-# ============================================================
-
-# ID du compte de facturation Google Cloud
-# Format: XXXXXX-XXXXXX-XXXXXX
-# Trouvez-le via : gcloud billing accounts list
-# Ou dans la console : https://console.cloud.google.com/billing
+project_id         = "YOUR_PROJECT_ID"
+region             = "europe-west1"
+images_bucket_name = "YOUR_IMAGES_BUCKET"
+tf_state_bucket    = "YOUR_TFSTATE_BUCKET"
+source_url         = "YOUR_SOURCE_URL"
 billing_account_id = "XXXXXX-XXXXXX-XXXXXX"
 
-# Montant du budget mensuel en EUR (ajustez selon vos besoins)
 # monthly_budget_amount = "50"
-
-# Tag Docker des images (optionnel, défaut: "latest")
-# image_tag = "latest"
-
-# Nombre de chapitres à scraper (optionnel, défaut: "3")
-# chapter_limit = "3"
+# enable_budget         = false
+# image_tag             = "latest"
+# chapter_limit         = "0"

@@ -18,6 +18,9 @@ resource "google_cloudbuild_trigger" "onepiece_deploy" {
 
   substitutions = {
     _BILLING_ACCOUNT_ID = var.billing_account_id
+    _TF_STATE_BUCKET    = var.tf_state_bucket
+    _IMAGES_BUCKET      = var.images_bucket_name
+    _SOURCE_URL         = var.source_url
   }
 }
 

@@ -15,6 +15,43 @@ data "google_project" "current" {
   project_id = var.project_id
 }
 
+resource "google_billing_budget" "project_budget" {
+  count = var.enable_budget ? 1 : 0
+
+  billing_account = var.billing_account_id
+  display_name    = "Budget mensuel One Piece Pipeline"
+
+  budget_filter {
+    projects = ["projects/${data.google_project.current.number}"]
+  }
+
+  amount {
+    specified_amount {
+      currency_code = "EUR"
+      units         = var.monthly_budget_amount
+    }
+  }
+
+  threshold_rules {
+    threshold_percent = 0.5
+    spend_basis       = "CURRENT_SPEND"
+  }
+
+  threshold_rules {
+    threshold_percent = 0.9
+    spend_basis       = "CURRENT_SPEND"
+  }
+
+  threshold_rules {
+    threshold_percent = 1.0
+    spend_basis       = "CURRENT_SPEND"
+  }
+
+  all_updates_rule {
+    pubsub_topic = google_pubsub_topic.budget_alerts.id
+  }
+}
+
 resource "google_storage_bucket" "functions_source" {
   name          = "${var.project_id}-functions-source"
   location      = var.region

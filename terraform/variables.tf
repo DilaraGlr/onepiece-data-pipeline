@@ -1,13 +1,27 @@
 variable "project_id" {
   description = "L'identifiant du projet Google Cloud"
   type        = string
-  default     = "YOUR_PROJECT_ID"
 }
 
-variable "project_number" {
-  description = "Le numéro du projet Google Cloud"
+variable "images_bucket_name" {
+  description = "Nom du bucket GCS des images et des fichiers de statut"
   type        = string
-  default     = "YOUR_PROJECT_NUMBER"
+}
+
+variable "tf_state_bucket" {
+  description = "Nom du bucket GCS du state Terraform (transmis au trigger Cloud Build)"
+  type        = string
+}
+
+variable "source_url" {
+  description = "URL de base du site source scrapé (jamais commitée)"
+  type        = string
+}
+
+variable "enable_budget" {
+  description = "Créer le budget de facturation (nécessite des droits sur le compte de facturation)"
+  type        = bool
+  default     = false
 }
 
 variable "region" {

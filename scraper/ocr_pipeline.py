@@ -11,11 +11,11 @@ from google.cloud import bigquery, storage, vision
 
 from utils import retry_with_backoff
 
-PROJECT_ID = "YOUR_PROJECT_ID"
-TABLE_REF = "YOUR_PROJECT_ID.onepiece.chapters"
-DIALOGUES_TABLE = "YOUR_PROJECT_ID.onepiece.dialogues"
-FAILED_PAGES_TABLE = "YOUR_PROJECT_ID.onepiece.failed_pages"
-BUCKET_NAME = "YOUR_IMAGES_BUCKET"
+PROJECT_ID = os.environ["PROJECT_ID"]
+TABLE_REF = f"{PROJECT_ID}.onepiece.chapters"
+DIALOGUES_TABLE = f"{PROJECT_ID}.onepiece.dialogues"
+FAILED_PAGES_TABLE = f"{PROJECT_ID}.onepiece.failed_pages"
+BUCKET_NAME = os.environ["BUCKET_NAME"]
 
 HEADERS = {
     "User-Agent": (
@@ -23,7 +23,7 @@ HEADERS = {
         "AppleWebKit/537.36 (KHTML, like Gecko) "
         "Chrome/120.0.0.0 Safari/537.36"
     ),
-    "Referer": "YOUR_SOURCE_URL",
+    "Referer": os.environ["SOURCE_URL"].rstrip("/"),
 }
 
 

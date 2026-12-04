@@ -55,8 +55,8 @@ resource "google_monitoring_alert_policy" "cloud_run_job_failure" {
     3. Corriger le problème et relancer manuellement si nécessaire
 
     **Liens utiles:**
-    - [Cloud Run Jobs Console](https://console.cloud.google.com/run/jobs?project=YOUR_PROJECT_ID)
-    - [Cloud Logging](https://console.cloud.google.com/logs?project=YOUR_PROJECT_ID)
+    - [Cloud Run Jobs Console](https://console.cloud.google.com/run/jobs?project=${var.project_id})
+    - [Cloud Logging](https://console.cloud.google.com/logs?project=${var.project_id})
     EOT
   }
 }
@@ -145,7 +145,20 @@ resource "google_bigquery_dataset_iam_member" "pipeline_logs_writer" {
   member     = google_logging_project_sink.cloud_run_jobs_to_bigquery.writer_identity
 }
 
+locals {
+  dashboard_host = trimprefix(google_cloud_run_v2_service.dashboard.uri, "https://")
+}
+
+resource "google_cloud_run_service_iam_member" "dashboard_uptime_invoker" {
+  location = google_cloud_run_v2_service.dashboard.location
+  service  = google_cloud_run_v2_service.dashboard.name
+  role     = "roles/run.invoker"
+  member   = "serviceAccount:service-${data.google_project.current.number}@gcp-sa-monitoring-notification.iam.gserviceaccount.com"
+}
+
 resource "google_monitoring_uptime_check_config" "dashboard" {
+  provider = google-beta
+
   display_name = "Dashboard Uptime Check"
   timeout      = "10s"
   period       = "60s"
@@ -155,13 +168,17 @@ resource "google_monitoring_uptime_check_config" "dashboard" {
     port         = 443
     use_ssl      = true
     validate_ssl = true
+
+    service_agent_authentication {
+      type = "OIDC_TOKEN"
+    }
   }
 
   monitored_resource {
     type = "uptime_url"
     labels = {
       project_id = var.project_id
-      host       = "onepiece-dashboard-YOUR_RUN_HASH-ew.a.run.app"
+      host       = local.dashboard_host
     }
   }
 }
@@ -175,7 +192,7 @@ resource "google_monitoring_alert_policy" "dashboard_downtime" {
     display_name = "Dashboard indisponible"
 
     condition_threshold {
-      filter          = "resource.type=\"uptime_url\" AND metric.type=\"monitoring.googleapis.com/uptime_check/check_passed\" AND resource.labels.host=\"onepiece-dashboard-YOUR_RUN_HASH-ew.a.run.app\""
+      filter          = "resource.type=\"uptime_url\" AND metric.type=\"monitoring.googleapis.com/uptime_check/check_passed\" AND resource.labels.host=\"${local.dashboard_host}\""
       duration        = "300s"
       comparison      = "COMPARISON_LT"
       threshold_value = 1
@@ -203,7 +220,7 @@ resource "google_monitoring_alert_policy" "dashboard_downtime" {
 
     Le dashboard One Piece est indisponible depuis plus de 5 minutes.
 
-    **URL:** https://onepiece-dashboard-YOUR_RUN_HASH-ew.a.run.app
+    **URL:** ${google_cloud_run_v2_service.dashboard.uri}
 
     **Actions à prendre:**
     1. Vérifier les logs du service Cloud Run
@@ -212,9 +229,9 @@ resource "google_monitoring_alert_policy" "dashboard_downtime" {
     4. Vérifier les quotas et limites du projet
 
     **Liens utiles:**
-    - [Cloud Run Dashboard Console](https://console.cloud.google.com/run/detail/europe-west1/onepiece-dashboard?project=YOUR_PROJECT_ID)
-    - [Cloud Logging](https://console.cloud.google.com/logs?project=YOUR_PROJECT_ID)
-    - [Uptime Checks](https://console.cloud.google.com/monitoring/uptime?project=YOUR_PROJECT_ID)
+    - [Cloud Run Dashboard Console](https://console.cloud.google.com/run/detail/europe-west1/onepiece-dashboard?project=${var.project_id})
+    - [Cloud Logging](https://console.cloud.google.com/logs?project=${var.project_id})
+    - [Uptime Checks](https://console.cloud.google.com/monitoring/uptime?project=${var.project_id})
     EOT
   }
 }
@@ -345,7 +362,7 @@ resource "google_monitoring_dashboard" "pipeline" {
                 {
                   timeSeriesQuery = {
                     timeSeriesFilter = {
-                      filter = "resource.type=\"uptime_url\" AND metric.type=\"monitoring.googleapis.com/uptime_check/check_passed\" AND resource.label.host=\"onepiece-dashboard-YOUR_RUN_HASH-ew.a.run.app\""
+                      filter = "resource.type=\"uptime_url\" AND metric.type=\"monitoring.googleapis.com/uptime_check/check_passed\" AND resource.label.host=\"${local.dashboard_host}\""
                       aggregation = {
                         alignmentPeriod    = "60s"
                         perSeriesAligner   = "ALIGN_FRACTION_TRUE"
@@ -893,7 +910,7 @@ resource "google_monitoring_alert_policy" "iam_privilege_escalation" {
     **Actions à prendre IMMÉDIATEMENT :**
 
     1. **Identifier le changement :**
-       - Aller dans Cloud Logging : https://console.cloud.google.com/logs?project=YOUR_PROJECT_ID
+       - Aller dans Cloud Logging : https://console.cloud.google.com/logs?project=${var.project_id}
        - Filtrer sur : protoPayload.methodName="SetIamPolicy"
        - Vérifier le principal, le rôle, et le membre cible
 
@@ -905,7 +922,7 @@ resource "google_monitoring_alert_policy" "iam_privilege_escalation" {
     3. **Si NON AUTORISÉ - Révoquer immédiatement :**
        ```bash
        # Révoquer le binding IAM suspecte
-       gcloud projects remove-iam-policy-binding YOUR_PROJECT_ID \
+       gcloud projects remove-iam-policy-binding ${var.project_id} \
          --member="MEMBER_FROM_LOGS" \
          --role="ROLE_FROM_LOGS"
        ```
@@ -923,9 +940,9 @@ resource "google_monitoring_alert_policy" "iam_privilege_escalation" {
     Voir terraform/cloudbuild.tf et terraform/iam_deny_policy.tf pour plus de détails.
 
     **Liens utiles :**
-    - [IAM Audit Logs](https://console.cloud.google.com/logs?project=YOUR_PROJECT_ID)
-    - [IAM Policies](https://console.cloud.google.com/iam-admin/iam?project=YOUR_PROJECT_ID)
-    - [Cloud Build History](https://console.cloud.google.com/cloud-build/builds?project=YOUR_PROJECT_ID)
+    - [IAM Audit Logs](https://console.cloud.google.com/logs?project=${var.project_id})
+    - [IAM Policies](https://console.cloud.google.com/iam-admin/iam?project=${var.project_id})
+    - [Cloud Build History](https://console.cloud.google.com/cloud-build/builds?project=${var.project_id})
     - [GitHub Repository](https://github.com/DilaraGlr/onepiece-pipeline)
     EOT
   }
@@ -988,20 +1005,20 @@ resource "google_monitoring_alert_policy" "data_freshness" {
     **Causes possibles :**
     1. Le manga est en pause (Weekly Shōnen Jump break)
     2. Le scraper échoue silencieusement
-    3. YOUR_SOURCE_URL a changé sa structure HTML
+    3. Le site source a changé sa structure HTML
     4. Le Cloud Scheduler n'a pas déclenché le workflow
 
     **Actions à prendre :**
     1. Vérifier si One Piece est en pause officielle (Shōnen Jump break)
-    2. Vérifier manuellement YOUR_SOURCE_URLmanga/one-piece/
+    2. Vérifier manuellement le site source (variable source_url)
     3. Consulter les logs du scraper dans Cloud Logging
     4. Vérifier les exécutions du Cloud Workflow : https://console.cloud.google.com/workflows
     5. Lancer manuellement le workflow si nécessaire
 
     **Liens utiles :**
-    - [Cloud Logging](https://console.cloud.google.com/logs?project=YOUR_PROJECT_ID)
-    - [Cloud Workflows](https://console.cloud.google.com/workflows?project=YOUR_PROJECT_ID)
-    - [BigQuery - onepiece.chapters](https://console.cloud.google.com/bigquery?project=YOUR_PROJECT_ID&ws=!1m5!1m4!4m3!1sYOUR_PROJECT_ID!2sonepiece!3schapters)
+    - [Cloud Logging](https://console.cloud.google.com/logs?project=${var.project_id})
+    - [Cloud Workflows](https://console.cloud.google.com/workflows?project=${var.project_id})
+    - [BigQuery - onepiece.chapters](https://console.cloud.google.com/bigquery?project=${var.project_id}&ws=!1m5!1m4!4m3!1s${var.project_id}!2sonepiece!3schapters)
     EOT
   }
 }

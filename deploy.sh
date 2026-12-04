@@ -2,7 +2,7 @@
 
 set -e
 
-PROJECT_ID="YOUR_PROJECT_ID"
+PROJECT_ID="${PROJECT_ID:?PROJECT_ID non défini}"
 REGION="europe-west1"
 REPOSITORY="onepiece-repo"
 TAG=$(git rev-parse --short HEAD)
@@ -60,7 +60,7 @@ echo ""
 cd terraform
 
 echo "▶Initialisation de Terraform..."
-terraform init
+terraform init -backend-config=backend.hcl
 echo ""
 
 echo "▶Génération du plan d'exécution..."

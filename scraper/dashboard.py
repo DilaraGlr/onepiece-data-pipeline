@@ -7,7 +7,7 @@ from google.cloud import bigquery
 from google.oauth2 import service_account
 from google.auth import default
 
-PROJECT_ID = "YOUR_PROJECT_ID"
+PROJECT_ID = os.environ["PROJECT_ID"]
 DATASET_ID = "onepiece"
 TABLE_ID = "chapters"
 TABLE_REF = f"{PROJECT_ID}.{DATASET_ID}.{TABLE_ID}"

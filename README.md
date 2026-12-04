@@ -101,7 +101,7 @@ Déclenchement hebdomadaire (lundi 9h) via API REST OAuth2
 ### 3. Scraper (BeautifulSoup)
 ```
 1. Requête BigQuery : MAX(chapter_number) → dernier chapitre traité
-2. Scrape YOUR_SOURCE_URL → liste tous chapitres disponibles
+2. Scrape le site source (variable `SOURCE_URL`) → liste tous chapitres disponibles
 3. Filtre : nouveaux chapitres uniquement (ingestion incrémentale)
 4. Écrit BigQuery : table chapters
 5. Écrit GCS : _status/scraper-status.json
@@ -196,7 +196,10 @@ onepiece-pipeline/
 ```bash
 cd terraform
 cp terraform.tfvars.example terraform.tfvars
-# Éditer : project_id, region, billing_account_id
+cp backend.hcl.example backend.hcl
+# Éditer terraform.tfvars : project_id, region, images_bucket_name, tf_state_bucket, source_url, billing_account_id
+# Éditer backend.hcl : bucket du state Terraform
+# Ces deux fichiers sont ignorés par git
 ```
 
 ### 2. Créer les secrets API
@@ -208,9 +211,9 @@ echo -n "AIza..." | gcloud secrets create gemini-api-key --data-file=-
 ### 3. Déployer l'infrastructure
 ```bash
 # Créer le bucket Terraform state (1ère fois uniquement)
-gsutil mb -l europe-west1 gs://<PROJECT_ID>-tfstate
+gsutil mb -l europe-west1 gs://<TFSTATE_BUCKET>
 
-terraform init
+terraform init -backend-config=backend.hcl
 terraform plan -var="image_tag=latest"
 terraform apply -var="image_tag=latest"
 ```
@@ -226,9 +229,9 @@ docker push europe-west1-docker.pkg.dev/<PROJECT_ID>/onepiece-repo/scraper:lates
 ```
 
 ### 5. Étapes manuelles (hors Terraform)
-- **Trigger Cloud Build** : la connexion GitHub App n'est pas gérable par Terraform. Créer le trigger dans la console Cloud Build (nom `onepiece-deploy-main`, région `europe-west1`, push sur `^main$`, fichier `cloudbuild.yaml`), puis l'importer si besoin avec `terraform import google_cloudbuild_trigger.onepiece_deploy <ID>`.
+- **Trigger Cloud Build** : la connexion GitHub App n'est pas gérable par Terraform. Créer le trigger dans la console Cloud Build (nom `onepiece-deploy-main`, région `europe-west1`, push sur `^main$`, fichier `cloudbuild.yaml`), puis l'importer si besoin avec `terraform import google_cloudbuild_trigger.onepiece_deploy <ID>`. Ses substitutions (`_BILLING_ACCOUNT_ID`, `_TF_STATE_BUCKET`, `_IMAGES_BUCKET`, `_SOURCE_URL`) sont ensuite gérées par Terraform à partir de `terraform.tfvars`.
 - **Nouveau service account** : `sa-cloudbuild` n'a pas `iam.serviceAccounts.create`. Avant un `apply` qui crée un SA, accorder ponctuellement `roles/iam.serviceAccountCreator` à `sa-cloudbuild` (`gcloud projects add-iam-policy-binding <PROJECT_ID> --member=serviceAccount:sa-cloudbuild@<PROJECT_ID>.iam.gserviceaccount.com --role=roles/iam.serviceAccountCreator --condition=None`), puis le révoquer juste après.
-- **Budget et alertes 50/90/100 %** : le budget n'est pas géré par Terraform (il faut des droits sur le compte de facturation). Le créer dans la console Billing > Budgets & alerts avec des seuils à 50, 90 et 100 %, et le relier au topic Pub/Sub `budget-alerts` pour déclencher la Cloud Function budget-killer.
+- **Budget et alertes 50/90/100 %** : le budget se crée dans la console de facturation, car il faut des droits sur le compte de facturation (la ressource `google_billing_budget` de `budget.tf` est désactivée par défaut, `enable_budget = false`). Le créer dans Billing > Budgets & alerts avec des seuils à 50, 90 et 100 %, et le relier au topic Pub/Sub `budget-alerts` pour déclencher la Cloud Function budget-killer.
 - **Export de facturation BigQuery** : après `terraform apply` (qui crée le dataset `billing_export`), l'activer dans la console Billing > Billing export > BigQuery export > Detailed usage cost, avec le dataset `billing_export`. Les premières données arrivent sous ~24 h. Le script `terraform/enable_billing_export.sh` affiche ces étapes.
 
 ### 6. Test manuel du pipeline

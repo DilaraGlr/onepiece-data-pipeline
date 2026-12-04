@@ -1,3 +1,4 @@
+import os
 import sys
 from datetime import datetime, timedelta, timezone
 
@@ -5,12 +6,12 @@ import google.auth
 from google.auth import impersonated_credentials
 from google.cloud import storage
 
-PROJECT_ID = "YOUR_PROJECT_ID"
-BUCKET_NAME = "YOUR_IMAGES_BUCKET"
+PROJECT_ID = os.environ["PROJECT_ID"]
+BUCKET_NAME = os.environ["BUCKET_NAME"]
 
 
 def generate_signed_url(gcs_path: str, expiration_minutes: int = 15) -> str:
-    service_account_email = "sa-job-data@YOUR_PROJECT_ID.iam.gserviceaccount.com"
+    service_account_email = os.environ["SIGNING_SERVICE_ACCOUNT"]
 
     source_credentials, _ = google.auth.default()
 

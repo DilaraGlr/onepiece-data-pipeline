@@ -2,10 +2,13 @@ import json
 import os
 import sys
 from datetime import datetime, timezone
+from urllib.parse import urlparse
 
 from google.cloud import bigquery, storage
 
-PROJECT_ID = "YOUR_PROJECT_ID"
+PROJECT_ID = os.environ["PROJECT_ID"]
+BUCKET_NAME = os.environ["BUCKET_NAME"]
+SOURCE_NAME = urlparse(os.environ["SOURCE_URL"]).netloc
 DATASET_ID = "onepiece"
 TABLE_ID = "chapters"
 
@@ -29,7 +32,7 @@ def format_chapter(chapter):
         "chapter_number": chapter.get("chapter_number"),
         "url": chapter.get("url"),
         "image_count": chapter.get("image_count", 0),
-        "source": "YOUR_SOURCE_URL",
+        "source": SOURCE_NAME,
         "language": "fr",
         "scraped_at": chapter.get("scraped_at"),
     }
@@ -110,7 +113,7 @@ def load_to_bigquery(chapters):
 
 
 def write_status_to_gcs(status, records_processed, records_failed, error_message=None):
-    bucket_name = "YOUR_IMAGES_BUCKET"
+    bucket_name = BUCKET_NAME
     status_path = "_status/scraper-status.json"
 
     status_data = {

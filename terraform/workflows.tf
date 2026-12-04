@@ -5,7 +5,10 @@ resource "google_workflows_workflow" "onepiece" {
 
   service_account = google_service_account.workflow.email
 
-  source_contents = file("${path.module}/../scraper/workflow.yaml")
+  source_contents = replace(
+    replace(file("${path.module}/../scraper/workflow.yaml"), "YOUR_PROJECT_ID", var.project_id),
+    "YOUR_IMAGES_BUCKET", var.images_bucket_name
+  )
 
   depends_on = [
     google_service_account.workflow,

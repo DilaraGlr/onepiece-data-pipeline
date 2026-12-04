@@ -6,7 +6,7 @@ terraform {
     }
     google-beta = {
       source  = "hashicorp/google-beta"
-      version = "~> 4.0"
+      version = ">= 5.18, < 6.0"
     }
     archive = {
       source  = "hashicorp/archive"
@@ -134,7 +134,7 @@ resource "google_bigquery_table" "failed_pages" {
 }
 
 resource "google_storage_bucket" "manga_images" {
-  name          = "YOUR_IMAGES_BUCKET"
+  name          = var.images_bucket_name
   location      = var.region
   force_destroy = false
 
@@ -210,6 +210,21 @@ resource "google_cloud_run_v2_job" "scraper" {
         }
 
         env {
+          name  = "PROJECT_ID"
+          value = var.project_id
+        }
+
+        env {
+          name  = "BUCKET_NAME"
+          value = var.images_bucket_name
+        }
+
+        env {
+          name  = "SOURCE_URL"
+          value = var.source_url
+        }
+
+        env {
           name  = "PIPELINE_MODE"
           value = "scraper"
         }
@@ -238,6 +253,21 @@ resource "google_cloud_run_v2_job" "ocr" {
           name  = "PIPELINE_MODE"
           value = "ocr"
         }
+
+        env {
+          name  = "PROJECT_ID"
+          value = var.project_id
+        }
+
+        env {
+          name  = "BUCKET_NAME"
+          value = var.images_bucket_name
+        }
+
+        env {
+          name  = "SOURCE_URL"
+          value = var.source_url
+        }
       }
       timeout = "86400s"
     }
@@ -258,6 +288,16 @@ resource "google_cloud_run_v2_job" "nlp" {
 
       containers {
         image = "europe-west1-docker.pkg.dev/${var.project_id}/onepiece-repo/nlp-pipeline:${var.image_tag}"
+
+        env {
+          name  = "PROJECT_ID"
+          value = var.project_id
+        }
+
+        env {
+          name  = "BUCKET_NAME"
+          value = var.images_bucket_name
+        }
       }
       timeout = "86400s"
     }
@@ -280,6 +320,11 @@ resource "google_cloud_run_v2_service" "dashboard" {
 
       ports {
         container_port = 8080
+      }
+
+      env {
+        name  = "PROJECT_ID"
+        value = var.project_id
       }
 
       resources {

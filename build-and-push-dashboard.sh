@@ -1,6 +1,6 @@
 set -e
 
-PROJECT_ID="YOUR_PROJECT_ID"
+PROJECT_ID="${PROJECT_ID:?PROJECT_ID non défini}"
 REGION="europe-west1"
 REPOSITORY="onepiece-repo"
 IMAGE_NAME="dashboard"

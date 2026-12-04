@@ -2,16 +2,18 @@ import json
 import os
 import time
 from datetime import datetime, timezone
+from urllib.parse import urlparse
 
 import requests
 from bs4 import BeautifulSoup
 from google.cloud import bigquery
 
 
-BASE_URL = "YOUR_SOURCE_URL"
+BASE_URL = os.environ["SOURCE_URL"].rstrip("/")
+SOURCE_NAME = urlparse(BASE_URL).netloc
 MANGA_URL = f"{BASE_URL}/manga/one-piece/"
-PROJECT_ID = "YOUR_PROJECT_ID"
-TABLE_REF = "YOUR_PROJECT_ID.onepiece.chapters"
+PROJECT_ID = os.environ["PROJECT_ID"]
+TABLE_REF = f"{PROJECT_ID}.onepiece.chapters"
 
 HEADERS = {
     "User-Agent": (
@@ -98,7 +100,7 @@ def get_chapter_list():
     response = request_with_retry(MANGA_URL)
 
     if not response:
-        print("Impossible d'accéder à YOUR_SOURCE_URL")
+        print("Impossible d'accéder au site source")
         return []
 
     soup = BeautifulSoup(response.text, "html.parser")
@@ -151,7 +153,7 @@ def get_chapter_images(chapter_url):
 
 def main():
     print("=" * 50)
-    print("One Piece — Scraper YOUR_SOURCE")
+    print("One Piece — Scraper")
     print("=" * 50)
 
     limit = int(os.getenv("CHAPTER_LIMIT", "0"))
@@ -180,7 +182,7 @@ def main():
         print("\nAucun nouveau chapitre à scraper !")
         output = {
             "manga": "One Piece",
-            "source": "YOUR_SOURCE_URL",
+            "source": SOURCE_NAME,
             "language": "fr",
             "total_chapters_available": len(all_chapters),
             "scraped_at": datetime.now(timezone.utc).isoformat(),
@@ -214,7 +216,7 @@ def main():
 
     output = {
         "manga": "One Piece",
-        "source": "YOUR_SOURCE_URL",
+        "source": SOURCE_NAME,
         "language": "fr",
         "total_chapters_available": len(all_chapters),
         "scraped_at": datetime.now(timezone.utc).isoformat(),

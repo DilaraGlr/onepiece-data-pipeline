@@ -10,13 +10,14 @@ from google.cloud import bigquery, secretmanager, storage
 
 from utils import retry_with_backoff
 
-PROJECT_ID = "YOUR_PROJECT_ID"
-DIALOGUES_TABLE = "YOUR_PROJECT_ID.onepiece.dialogues"
-SPEAKERS_TABLE = "YOUR_PROJECT_ID.onepiece.speakers"
-SPEAKERS_STAGING_TABLE = "YOUR_PROJECT_ID.onepiece.speakers_staging"
-FAILED_PAGES_TABLE = "YOUR_PROJECT_ID.onepiece.failed_pages"
+PROJECT_ID = os.environ["PROJECT_ID"]
+BUCKET_NAME = os.environ["BUCKET_NAME"]
+DIALOGUES_TABLE = f"{PROJECT_ID}.onepiece.dialogues"
+SPEAKERS_TABLE = f"{PROJECT_ID}.onepiece.speakers"
+SPEAKERS_STAGING_TABLE = f"{PROJECT_ID}.onepiece.speakers_staging"
+FAILED_PAGES_TABLE = f"{PROJECT_ID}.onepiece.failed_pages"
 SECRET_NAME = (
-    "projects/YOUR_PROJECT_ID/secrets/anthropic-api-key/versions/latest"
+    f"projects/{PROJECT_ID}/secrets/anthropic-api-key/versions/latest"
 )
 
 
@@ -190,7 +191,7 @@ Si aucune mention claire : {{"mentions": []}}"""
 
 
 def write_status_to_gcs(status, records_processed, records_failed, error_message=None):
-    bucket_name = "YOUR_IMAGES_BUCKET"
+    bucket_name = BUCKET_NAME
     status_data = {
         "status": status,
         "records_processed": records_processed,
