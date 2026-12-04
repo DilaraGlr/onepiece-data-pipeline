@@ -145,10 +145,6 @@ resource "google_bigquery_dataset_iam_member" "pipeline_logs_writer" {
   member     = google_logging_project_sink.cloud_run_jobs_to_bigquery.writer_identity
 }
 
-locals {
-  dashboard_host = trimprefix(google_cloud_run_v2_service.dashboard.uri, "https://")
-}
-
 resource "google_cloud_run_service_iam_member" "dashboard_uptime_invoker" {
   location = google_cloud_run_v2_service.dashboard.location
   service  = google_cloud_run_v2_service.dashboard.name
@@ -175,12 +171,15 @@ resource "google_monitoring_uptime_check_config" "dashboard" {
   }
 
   monitored_resource {
-    type = "uptime_url"
+    type = "cloud_run_revision"
     labels = {
-      project_id = var.project_id
-      host       = local.dashboard_host
+      project_id   = var.project_id
+      location     = google_cloud_run_v2_service.dashboard.location
+      service_name = google_cloud_run_v2_service.dashboard.name
     }
   }
+
+  depends_on = [google_cloud_run_service_iam_member.dashboard_uptime_invoker]
 }
 
 resource "google_monitoring_alert_policy" "dashboard_downtime" {
@@ -192,16 +191,16 @@ resource "google_monitoring_alert_policy" "dashboard_downtime" {
     display_name = "Dashboard indisponible"
 
     condition_threshold {
-      filter          = "resource.type=\"uptime_url\" AND metric.type=\"monitoring.googleapis.com/uptime_check/check_passed\" AND resource.labels.host=\"${local.dashboard_host}\""
+      filter          = "metric.type=\"monitoring.googleapis.com/uptime_check/check_passed\" AND metric.label.check_id=\"${google_monitoring_uptime_check_config.dashboard.uptime_check_id}\""
       duration        = "300s"
-      comparison      = "COMPARISON_LT"
+      comparison      = "COMPARISON_GT"
       threshold_value = 1
 
       aggregations {
         alignment_period     = "60s"
         per_series_aligner   = "ALIGN_NEXT_OLDER"
         cross_series_reducer = "REDUCE_COUNT_FALSE"
-        group_by_fields      = ["resource.label.host"]
+        group_by_fields      = ["metric.label.check_id"]
       }
     }
   }
@@ -362,7 +361,7 @@ resource "google_monitoring_dashboard" "pipeline" {
                 {
                   timeSeriesQuery = {
                     timeSeriesFilter = {
-                      filter = "resource.type=\"uptime_url\" AND metric.type=\"monitoring.googleapis.com/uptime_check/check_passed\" AND resource.label.host=\"${local.dashboard_host}\""
+                      filter = "metric.type=\"monitoring.googleapis.com/uptime_check/check_passed\" AND metric.label.check_id=\"${google_monitoring_uptime_check_config.dashboard.uptime_check_id}\""
                       aggregation = {
                         alignmentPeriod    = "60s"
                         perSeriesAligner   = "ALIGN_FRACTION_TRUE"
