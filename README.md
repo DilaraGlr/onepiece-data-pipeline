@@ -202,12 +202,7 @@ cp backend.hcl.example backend.hcl
 # Ces deux fichiers sont ignorés par git
 ```
 
-### 2. Créer les secrets API
-```bash
-echo -n "sk-ant-..." | gcloud secrets create anthropic-api-key --data-file=-
-```
-
-### 3. Déployer l'infrastructure
+### 2. Déployer l'infrastructure
 ```bash
 # Créer le bucket Terraform state (1ère fois uniquement)
 gsutil mb -l europe-west1 gs://<TFSTATE_BUCKET>
@@ -215,6 +210,12 @@ gsutil mb -l europe-west1 gs://<TFSTATE_BUCKET>
 terraform init -backend-config=backend.hcl
 terraform plan -var="image_tag=latest"
 terraform apply -var="image_tag=latest"
+```
+
+### 3. Ajouter la valeur du secret API
+Le secret `anthropic-api-key` est créé (vide) par `terraform apply` ; il reste à y ajouter la clé :
+```bash
+echo -n "sk-ant-..." | gcloud secrets versions add anthropic-api-key --data-file=-
 ```
 
 ### 4. Build et push des images
